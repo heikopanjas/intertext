@@ -4,6 +4,29 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.5.0, 10:36 CET, typography verification limitation)
+
+- listed under known open issues that squid can't verify typography itself, because it
+  has no frontend; its guarantee covers only the resolved style values
+- rationale: the main risk of the headless decision, recorded before the design review
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
+### 2026-12-03 (v0.5.0, 10:29 CET, headless engine without frontends)
+
+- dropped the terminal and graphical frontends; squid is a headless engine, and editors
+  built on it live outside this repository
+- kept the editing engine (storage, transactions, history, sessions, presentation
+  mapping); removed milestone 5, and replay and property tests verify editing instead
+- style resolution yields platform-neutral resolved values; dropped the
+  `AttributedString` and `NSAttributedString` conversion from phase 4
+- rewrote rendering direction around the presentation snapshot boundary; squid apis use
+  logical source positions only
+- linux and windows stay postponed; the decision is to be revisited later
+- updated `AGENTS.md`, the readme, the hand-off note, and the known open issues
+- rationale: frontends would force a gui toolkit choice on every platform and complicate
+  multi-platform work; a headless engine avoids that choice entirely
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
 ### 2026-12-03 (v0.5.0, 10:14 CET, design consistency pass before review)
 
 - renamed the quoted inclusion feature to transclusion across the design doc, `AGENTS.md`,

@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 10:14 CET (v0.5.0)
+**Last updated:** 2026-12-03 10:36 CET (v0.5.0)
 
 <!-- {preamble} -->
 
@@ -24,10 +24,11 @@ referenceable fragments that other documents can transclude. See `Docs/squid_sof
 The planned engine extension supports verbatim general text and standalone source code with
 optional LSP analysis. These capabilities are architecture targets, not yet implemented.
 
-The intended editor foundation is shared by terminal and graphical frontends. The staged
-implementation plan in `Docs/squid_software_design.md` uses Swift as the proposed default,
-starting with shared editing (Milestone 2) and followed by terminal and graphical frontend
-proofs, both on macOS.
+Squid is headless: it contains no terminal or graphical user interface (decided
+2026-12-03). Editors built on it ("frontends") live outside this repository and own input,
+layout, and rendering, so Squid never has to choose a GUI toolkit. The staged
+implementation plan in `Docs/squid_software_design.md` uses Swift as the proposed default
+and delivers a headless editing engine, starting with Milestone 2.
 
 For resuming the editor/platform/IPC work, read
 [`Docs/editor_foundation_handoff.md`](Docs/editor_foundation_handoff.md). It records the
@@ -41,9 +42,9 @@ Windows, and transport findings are kept for when that postponed work resumes.
 - **Platform:** macOS 14+
 - **Platform scope:** macOS only. Linux and Windows are postponed (decided 2026-12-03)
   because the typography requirements may not be met easily on other platforms' text
-  stacks; they must be proven on macOS first. Engine targets still use only the Swift
-  standard library and Foundation, with AppKit, TextKit, and Core Text confined to frontend
-  and rendering adapters, so portability can be revisited. See "Platform scope" in
+  stacks; they must be proven on macOS first. Dropping the frontends did not reopen this.
+  All targets use only the Swift standard library and Foundation; AppKit, TextKit, and
+  Core Text never appear in Squid, so portability can be revisited. See "Platform scope" in
   `Docs/squid_software_design.md`
 - **Package Manager:** Swift Package Manager (`Package.swift`)
 - **Version:** tracked in `VERSION` at the repo root (see Semantic Versioning below)
@@ -127,11 +128,14 @@ testing, and concurrency skills) live in `.claude/skills/`.
 
 - **Two-layer AST:** keep the format-specific, loss-preserving syntax tree (e.g. `OrgSyntaxTree`,
   `MarkdownSyntaxTree`) separate from the normalized semantic AST (`Document`, `Block`, `Inline`)
-- **Planned shared editor foundation:** source storage, transactions, history, logical
-  selections, revisioned analysis, and source/presentation mappings are shared. Each frontend
-  owns input translation, key bindings, viewport state, wrapping, hit testing, and rendering.
-  Keep terminal cells and graphical glyph coordinates separate from source coordinates;
-  isolate platform frameworks in frontend adapters.
+- **Planned headless editing engine:** source storage, transactions, history, logical
+  selections, revisioned analysis, source/presentation mappings, and style resolution
+  belong to Squid. Frontends, outside this repository, own input translation, key
+  bindings, viewport state, wrapping, hit testing, rendering, and control-character
+  escaping. Squid APIs take and return logical source positions only, never display cells
+  or glyph positions. Style resolution yields platform-neutral values; no
+  `AttributedString` or toolkit conversion. Milestone 5 (frontend proofs) is removed;
+  replay and property tests verify editing instead
 - **Future cross-machine communication and performance:** keep session contracts asynchronous,
   versioned, and serializable, with source revisions, transaction acknowledgements, and
   resynchronization. Frontend layout and interaction must not depend on synchronous RPCs.
@@ -142,9 +146,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
 - **Planned delivery sequence:** two tracks (decided 2026-12-03). The engine track comes
   first: Phase 4 style resolution, then Phase 5 index and links (starting with org
   property drawers and Markdown front matter), then Phase 6 fragments and transclusion.
-  The editor track follows: Milestone 2 source storage, then editing sessions, mapped
-  presentation, and the terminal and graphical examples, both on macOS, then optional LSP
-  analysis. Milestone 7 connects the engine's index and transclusion services to live
+  The editor track follows: Milestone 2 source storage, then editing sessions and mapped
+  presentation, then optional LSP analysis. Milestone 7 connects the engine's index and transclusion services to live
   sessions and the host. Milestone 1 (Linux compatibility) is postponed. New shared
   targets (`SquidText`, `SquidPresentation`, `SquidLSP`) remain proposals until
   implemented with matching test targets. Preserve
@@ -300,8 +303,9 @@ testing, and concurrency skills) live in `.claude/skills/`.
 - Treat every source document as untrusted input: parsers must never crash, hang, or
   lose bytes on malformed text — no force-unwraps or `try!` in `Sources/` (enforced by
   `.swift-format`), and fall back to `.unknown`/`RawBlock` rather than failing
-- Planned frontends must escape control characters in source content so text is never
-  interpreted as terminal commands
+- Squid has no frontends; its docs must tell frontend authors that displayed source
+  content needs control characters escaped so text is never interpreted as terminal
+  commands
 - Planned language servers are caller-configured executables; never launch a server or
   resolve a workspace path the caller did not configure
 - Planned remote sessions require authenticated, encrypted connections and an explicit

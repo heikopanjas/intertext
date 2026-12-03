@@ -17,6 +17,13 @@ targets stay free of Apple-only frameworks. The Linux, Windows, SwiftNIO, and tr
 findings below are kept for when that work resumes; they are not current plans. See
 "Platform scope" in [squid_software_design.md](squid_software_design.md).
 
+**Update 2026-12-03, later: Squid is headless.** The terminal and graphical frontends are
+dropped, which replaces the "terminal proof stays" note above. Editors built on Squid live
+outside this repository, so Squid never chooses a GUI toolkit. Milestone 5 is removed;
+style resolution yields platform-neutral values with no `AttributedString` conversion.
+Everything below about frontends, terminals, AppKit/TextKit, and GUI toolkits now describes
+work for frontend authors, not for Squid.
+
 ## Goal and user priorities
 
 Squid should become a reusable foundation for terminal and graphical editors, covering

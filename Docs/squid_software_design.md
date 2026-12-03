@@ -12,9 +12,9 @@
 
 Squid is a Swift 6 structured-document engine for transforming org-mode and Markdown documents into internal representations that can power a highly customizable editor.
 
-The planned extension brings general text and standalone source code into the same document-processing architecture. General text remains verbatim; source code gains optional language analysis through the Language Server Protocol (LSP). These capabilities are design targets and are not yet implemented. The extension concerns the reusable engine; a native editing surface remains separate work.
+The planned extension brings general text and standalone source code into the same document-processing architecture. General text remains verbatim; source code gains optional language analysis through the Language Server Protocol (LSP). These capabilities are design targets and are not yet implemented. The extension concerns the reusable engine; editing surfaces belong to frontends outside Squid.
 
-Squid is intended to provide the shared document and editing foundation for terminal and graphical editors. Both frontends should use the same source storage, editing operations, and analysis while maintaining their own input handling and layout. The staged delivery plan is in [Shared Editor Implementation Plan](#shared-editor-implementation-plan).
+Squid is a headless engine: it contains no terminal or graphical user interface (decided 2026-12-03). Editors built on Squid live outside this repository; this document calls them *frontends*. Every frontend uses the same source storage, editing operations, analysis, and resolved styles, and owns its own input handling, layout, and rendering. Keeping UI code out means Squid never has to choose a GUI toolkit for any platform. The staged delivery plan is in [Shared Editor Implementation Plan](#shared-editor-implementation-plan).
 
 Squid is not merely a Markdown editor, an org-mode clone, or a graph-note application. Its central purpose is to provide a document engine with:
 
@@ -50,7 +50,9 @@ Normalized semantic document model
   ↓
 Style / typography engine
   ↓
-Editor / renderer
+Presentation snapshot with resolved styles and source mappings
+  ↓
+Frontend layout and rendering (outside Squid)
 ```
 
 The major layers are:
@@ -61,8 +63,9 @@ The major layers are:
 - Style engine
 - Document index
 - Reference graph
-- Editor model
-- Renderer
+- Editing engine (sessions, transactions, history, presentation mapping)
+
+Rendering is not a Squid layer; frontends own it.
 
 Squid should remain format-aware without being format-bound. org-mode and Markdown are input/source formats, but the editor should operate on Squid's internal document model.
 
@@ -75,7 +78,7 @@ Source document: exact text, format/language identity, URI, revision
   └─ Source code    → whole-file code content    → normalized Document
                    → optional language server  → source-range annotations
 
-Document + available annotations → style engine → editor / renderer
+Document + available annotations → style engine → presentation snapshot → frontend
 ```
 
 Language-server results enrich the document asynchronously. They do not replace the source text or require every supported language to produce a local syntax tree. Content remains usable when analysis is unavailable.
@@ -460,52 +463,26 @@ For the planned extension, verbatim text receives user-controlled typography and
 
 ## Rendering Direction
 
-Avoid making this the main architecture:
+Squid stops at the presentation snapshot. Frontends, which live outside this repository, do all layout and rendering. The boundary is:
 
 ```text
-AST → HTML → WebView → CSS
+Frontend input ─→ Shared commands → editing session → source changes
+                                                   ↓
+                                   parsing / normalization / analysis
+                                                   ↓
+                         presentation snapshot: content runs, resolved
+                         styles, source mappings, transclusion frames
+                                                   ↓
+                         Frontend layout, rendering, hit testing (outside Squid)
 ```
 
-That route can be flexible, but it risks losing precise native editor control.
+Squid shares document meaning, editing behavior, source mappings, and style resolution. Each frontend owns viewport geometry, wrapping, hit testing, and conversion between display coordinates and logical positions. A terminal display cell, a graphical glyph position, and a source column are different coordinates, so Squid's APIs accept and return only logical source positions.
 
-The planned frontend boundary is:
+Key bindings, escape-sequence decoding, native input composition, clipboard access, mouse events, and accessibility belong to frontends. A frontend translates interactions into shared editing commands, consumes immutable presentation snapshots, and maps display locations back to source positions. A frontend is responsible for escaping control characters in content it displays.
 
-```text
-Terminal input adapter ─┐
-                       ├─ Shared commands → editing session → source changes
-Graphical input adapter┘                              ↓
-                                      parsing / normalization / analysis
-                                                     ↓
-                                      presentation with source mappings
-                                           ├─ Terminal layout / renderer
-                                           └─ Graphical layout / renderer
-```
+Style resolution produces platform-neutral values: font family, size, weight, line height, tracking, spacing, and display modes per content run. Squid does not convert them to `AttributedString`, `NSAttributedString`, or any toolkit's attributes; each frontend maps them onto its own text stack. Precise typography is a style-engine guarantee about the resolved values, not about how a frontend lays them out.
 
-Share document meaning, editing behavior, source mappings, and style resolution. Each frontend owns viewport geometry, wrapping, hit testing, and conversion between display coordinates and logical positions. A terminal display cell, a graphical glyph position, and a source column are different coordinates. Terminal widths need explicit treatment of tabs, combining characters, wide characters, emoji, and terminal capabilities; Unicode's width property alone is insufficient. See [Unicode terminal-width guidance](https://www.unicode.org/reports/tr11/).
-
-Keep key bindings, escape-sequence decoding, native input composition, clipboard access, mouse events, and accessibility in frontend adapters. Input adapters translate interactions into shared editing commands; rendering adapters consume immutable presentation snapshots and map display locations back to source positions. Fonts and precise spacing remain available to graphical themes; terminal themes select supported attributes and cell-based layout without rewriting content.
-
-The macOS graphical backend can use:
-
-```text
-Squid AST
-  ↓
-Style engine
-  ↓
-AttributedString / NSAttributedString
-  ↓
-TextKit 2 or custom layout
-```
-
-This keeps control over:
-
-- fonts
-- line height
-- paragraph spacing
-- selection
-- editing behavior
-- native input handling
-- layout precision
+A frontend should avoid an `AST → HTML → WebView → CSS` route as its main architecture; it can be flexible, but it risks losing precise control over editing and layout.
 
 ## Cross-Document Links
 
@@ -968,13 +945,12 @@ Status: done for every construct the parsers handle.
 
 ### Phase 4: Style engine
 
-Status: data types only (`StyleSelector`, `TextStyle`, `BlockStyle`, `StyleRule`). Style resolution and the `AttributedString` conversion are not implemented. Next on the engine track.
+Status: data types only (`StyleSelector`, `TextStyle`, `BlockStyle`, `StyleRule`). Style resolution is not implemented. Next on the engine track.
 
 - style selectors
 - text styles
 - block styles
-- style resolution
-- conversion to `AttributedString` or `NSAttributedString`
+- style resolution into platform-neutral resolved style values per content run (no `AttributedString` or toolkit conversion; see [Rendering Direction](#rendering-direction))
 
 ### Phase 5: Document index
 
@@ -1002,11 +978,11 @@ Status: designed (see [Referenceable Fragments and Transclusion](#referenceable-
 
 ### Phase 7: Editor integration
 
-Status: replaced by the editor track, Milestones 2 to 8 in [Shared Editor Implementation Plan](#shared-editor-implementation-plan). They cover the editing model, selection mapping, source-to-AST synchronization, incremental parsing, and renderer integration. `EditorModel` currently holds data; it does not implement these editing capabilities.
+Status: replaced by the editor track, Milestones 2 to 8 in [Shared Editor Implementation Plan](#shared-editor-implementation-plan). They cover the editing model, selection mapping, source-to-AST synchronization, incremental parsing, and the presentation snapshots frontends render. `EditorModel` currently holds data; it does not implement these editing capabilities.
 
 ### Planned extension: General text and source code
 
-This engine extension can proceed independently of the native editor integration in Phase 7:
+This engine extension can proceed independently of the editor track:
 
 1. Introduce shared source documents with exact text, identity, URI, and revision; add verbatim text and whole-file code projections.
 2. Add reusable source-position maps and revision-associated annotation models.
@@ -1026,18 +1002,18 @@ Use deterministic fake-server tests for protocol and lifecycle behavior, complem
 
 ## Shared Editor Implementation Plan
 
-This plan delivers a reusable editing engine, a terminal proof on macOS, and a graphical proof on macOS. Swift remains the proposed implementation language. These are planned deliverables, not claims of current support.
+This plan delivers a reusable, headless editing engine. Terminal and graphical frontends are out of scope (see [Overview](#overview)). Swift remains the proposed implementation language. These are planned deliverables, not claims of current support.
 
 ### Platform scope (decided 2026-12-03)
 
-Linux and Windows are postponed. macOS is the only target platform until the typography requirements are met there. The maintainer doubts those requirements can be met easily on other platforms' text stacks, so proving them on macOS comes before any portability work.
+Linux and Windows are postponed. macOS is the only target platform until the typography requirements are met there. The maintainer doubts those requirements can be met easily on other platforms' text stacks, so proving them on macOS comes before any portability work. Dropping the frontends later the same day did not reopen this; it is to be revisited later.
 
 What this means for the plan:
 
 - Milestone 1 (Linux compatibility) is postponed. Delivery starts with Milestone 2.
-- The terminal proof in Milestone 5 targets macOS only.
+- Milestone 5 (frontend proofs) is removed, because Squid has no frontends.
 - The transport evaluation is postponed, and the engine runs in-process. See [Process boundary and future network transport](#process-boundary-and-future-network-transport).
-- The engine stays portable at low cost. Engine targets (`SquidCore`, the format parsers, `SquidNormalize`, `SquidStyle`, `SquidIndex`, `SquidReferences`, `SquidEditor`, and the proposed shared targets) use only the Swift standard library and Foundation. AppKit, TextKit, and Core Text belong in frontend and rendering adapters. There is no Linux CI, so nothing enforces this beyond review.
+- The engine stays portable at low cost. Engine targets (`SquidCore`, the format parsers, `SquidNormalize`, `SquidStyle`, `SquidIndex`, `SquidReferences`, `SquidEditor`, and the proposed shared targets) use only the Swift standard library and Foundation. Squid contains no AppKit, TextKit, or Core Text code at all; those belong to frontends. There is no Linux CI, so nothing enforces this beyond review.
 - The Linux and Windows material below, and in `Docs/editor_foundation_handoff.md`, stays as the starting point for when the work resumes. It doesn't describe current plans.
 
 Future cross-machine frontend/backend communication must remain possible. End-to-end editing latency, tail latency, CPU, and memory use drive transport selection; a library's maximum message throughput is not sufficient evidence of editor performance. Local delivery comes first, but session interfaces must be asynchronous and serializable from the outset.
@@ -1064,13 +1040,13 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 - `SquidCore`: format-neutral source identity, revisions, byte ranges, annotations, and semantic document values; no frontend or LSP process dependency.
 - Proposed `SquidText`: indexed editable text storage, immutable snapshots, and coordinate conversion; depends only on `SquidCore`.
 - `SquidNormalize`: retain existing normalization and produce source mappings alongside semantic projections. Parser adapters stay in the format modules or integration layer.
-- `SquidStyle`: resolve user rules into presentation styles, including capability-appropriate terminal themes.
+- `SquidStyle`: resolve user rules into platform-neutral resolved styles. Mapping them to terminal attributes or a graphical text stack is the frontend's job.
 - Proposed `SquidPresentation`: content runs, decorations, and source-to-presentation mappings; depends on `SquidCore` and `SquidStyle`, with no terminal or graphical geometry.
 - `SquidEditor`: coordinate editing sessions, commands, history, and view state above text storage and presentation; consume format analysis through an explicit adapter contract. Preserve `EditorModel` as a compatible data projection during migration.
 - `SquidIndex` / `SquidReferences`: consume current analysis for indexing, resolution, and reference updates. Proposed `SquidLSP` remains optional and supplies annotations through the same analysis boundary.
-- Frontend proofs live in separate example packages so AppKit dependencies never enter engine targets. Each frontend owns its event loop, platform resources, layout, and rendering.
+- Frontends live in separate projects outside this repository. Each owns its event loop, platform resources, layout, and rendering.
 
-A document session owns authoritative text, history, and the current revision. Each attached view owns its caret/selection, viewport, folds, and presentation mode. Serialize document mutations through one session owner; send immutable `Sendable` snapshots to background analysis and frontend adapters. Keep UI isolation in graphical adapters rather than applying `@MainActor` to the engine.
+A document session owns authoritative text, history, and the current revision. Each attached view owns its caret/selection, viewport, folds, and presentation mode. Serialize document mutations through one session owner; send immutable `Sendable` snapshots to background analysis and frontends. Main-thread isolation is the frontend's concern; don't apply `@MainActor` to the engine.
 
 ### Process boundary and future network transport
 
@@ -1138,14 +1114,9 @@ Acceptance: command replay produces identical source and history regardless of i
 
 Acceptance: source/presentation round trips work for headings, emphasis, links, lists, and code; cursor placement in `**hello**` maps to the intended source boundary; normalized newlines do not shift source positions; stale analysis cannot replace current presentation.
 
-### Milestone 5: Prove terminal and graphical frontends
+### Milestone 5: Prove terminal and graphical frontends (removed)
 
-- Build a minimal terminal editor for macOS using POSIX terminal input and a documented VT-style output subset. Cover resize, text insertion, navigation, selection, scrolling, bracketed paste, undo/redo, and explicit terminal capability settings. Limit compatibility claims to tested terminals.
-- Implement cell-width and wrapping policy in the terminal adapter, including tabs, combining sequences, wide characters, emoji, and ambiguous-width settings. Escape source control characters for display so content is not interpreted as terminal commands. Repaint affected visible regions.
-- Build a macOS graphical proof using AppKit and TextKit 2. Cover proportional fonts, native composition, selections, hit testing, viewport changes, clipboard, and accessibility. Apply the same shared transactions rather than letting native text storage become an independent authority.
-- Keep graphical glyph coordinates and terminal cell coordinates separate. Each adapter exposes logical navigation/hit-test results and consumes the shared mapped presentation. Test different themes without document rewrites.
-
-Acceptance: both frontends replay the same edit scenarios to identical source and undo results. PTY tests verify terminal input and cleanup; native integration tests verify composition and caret mapping. Changes in one view are visible in the other without sharing viewport state.
+Removed on 2026-12-03, because Squid contains no frontends (see [Overview](#overview)). Squid verifies editing behavior without them: Milestone 3's command replay and property tests cover edits and history, and Milestone 4's tests cover presentation mappings. Coordinate handling, input composition, and terminal behavior are each frontend's own work.
 
 ### Milestone 6: Add optional code analysis
 
@@ -1166,13 +1137,13 @@ Acceptance: excerpts preserve whitespace, deleted targets are reported, stale ra
 
 ### Milestone 8: Performance and delivery gates
 
-- Record storage, snapshot, parsing, projection, position lookup, transport, and visible-layout timings separately. Use deterministic edit traces and document test hardware. As an initial local target, localized editing and visible updates on the 1 MiB fixture should fit a 16 ms frame budget at the 95th percentile in release builds, excluding asynchronous language-server work. Remote acknowledgement timings include network delay and are reported separately from the frontend frame budget.
-- For larger documents, keep source edits and viewport rendering responsive while analysis runs asynchronously. Do not promise every full parse or language-server response within one frame. Investigate regressions with profiles before changing the language or storage design.
-- Run meaningful property, replay, Unicode, concurrency, and adapter tests. Create a test target with each new shared source target and preserve the 100% line/region coverage goal. Track example/frontend integration coverage separately.
+- Record storage, snapshot, parsing, projection, position lookup, and transport timings separately; visible layout belongs to frontends. Use deterministic edit traces and document test hardware. As an initial local target, a localized edit on the 1 MiB fixture, through to an updated presentation snapshot for the affected range, should take well under a 16 ms frame budget at the 95th percentile in release builds, leaving a frontend room for its own layout. Asynchronous language-server work is excluded. Remote acknowledgement timings include network delay and are reported separately.
+- For larger documents, keep source edits and presentation updates responsive while analysis runs asynchronously. Do not promise every full parse or language-server response within one frame. Investigate regressions with profiles before changing the language or storage design.
+- Run meaningful property, replay, Unicode, concurrency, and adapter tests. Create a test target with each new shared source target and preserve the 100% line/region coverage goal.
 - Maintain source-compatible existing parser APIs where possible; document any public API changes and apply the project's versioning rules per implemented code change. Update this design, `AGENTS.md`, and `UPDATES.md` as milestones land. Commit only when requested.
-- Ship for macOS. Linux and Windows delivery are postponed (see [Platform scope](#platform-scope-decided-2026-12-03)). When they resume: native Linux builds first, static executable packaging as a separate milestone if a self-contained terminal distribution is needed, and further distributions, architectures, and GUIs only after their actual dependencies and runtime behavior pass validation.
+- Ship for macOS. Linux and Windows delivery are postponed (see [Platform scope](#platform-scope-decided-2026-12-03)). When they resume: native Linux builds first, and further distributions and architectures only after their actual dependencies and runtime behavior pass validation.
 
-The editor foundation is ready when both frontend proofs share the source/session APIs, preserve edits and history, map positions correctly, and pass macOS validation. The reference and LSP milestones enrich that foundation without becoming prerequisites for basic editing.
+The editing engine is ready when its source/session APIs preserve edits and history, map positions between source and presentation correctly, pass replay and property tests, and pass macOS validation. The reference and LSP milestones enrich that foundation without becoming prerequisites for basic editing.
 
 ## Known Open Issues
 
@@ -1190,6 +1161,7 @@ Known limitations, accepted for now:
 
 - **org list items** can't be referenced on their own, because org doesn't allow affiliated keywords on items.
 - **Sub-block ranges and code symbols** have no durable identity. They need the reconciliation policy described in [Code and verbatim text](#code-and-verbatim-text).
+- **Typography can't be verified inside Squid.** Squid has no frontend, so its precise-typography goal covers only the resolved style values. Whether they produce the intended layout shows only in the first editor built on Squid, outside this repository.
 - **Code lags the design.** `LinkTarget.path`, `ReferenceTarget`, `QuotedReference`, `QuoteDisplayMode`, and `EditorModel.quotedReferences` still exist in `Sources/` under their old shape and names.
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
@@ -1198,7 +1170,7 @@ Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
 - the strategy for invalidating analysis results after edits
 - minimum deployment versions for dependencies
 
-Postponed with Linux and Windows (see [Platform scope](#platform-scope-decided-2026-12-03)): the production transport and runtime, the Windows and Linux GUI toolkits, and any language migration.
+Postponed with Linux and Windows (see [Platform scope](#platform-scope-decided-2026-12-03)): the production transport and runtime, and any language migration. GUI toolkits are out of scope, since Squid has no frontends.
 
 ## Design Principle Summary
 

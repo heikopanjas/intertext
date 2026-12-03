@@ -44,7 +44,7 @@ the parser, decide its font, size, weight, and spacing.
 - a document index with backlinks and broken-link detection
 - referenceable fragments and transclusion across documents
 - verbatim general text and source code, with optional analysis through language servers
-- a shared editing engine for terminal and graphical frontends on macOS
+- a headless editing engine for editors built on Squid (no UI in this package)
 
 The full architecture and roadmap are in
 [`Docs/squid_software_design.md`](Docs/squid_software_design.md).
