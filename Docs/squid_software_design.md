@@ -131,9 +131,17 @@ Squid/
       MovePlan.swift
       TransclusionExpansion.swift
       LinkCreation.swift
+
+    SquidText/
+      SourceDocument.swift
+      TextSnapshot.swift
+      TextTree.swift
+      TextPosition.swift
 ```
 
 `SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions, link creation, and move plans. Since v0.9.0 it also expands transclusions.
+
+`SquidText` (since v0.10.0) depends only on `SquidCore`. It holds source text as immutable snapshots and converts between byte offsets, `SourceLocation`s, and LSP positions. The `SquidTextBenchmark` executable in `Benchmarks/` times it and is not part of the library product.
 
 This keeps parsing, semantics, typography, indexing, references, and editor behavior separate.
 
@@ -143,9 +151,11 @@ The extension proposes an optional `SquidLSP` module for language-server communi
 
 Squid should keep source representation separate from normalized meaning. Org-mode and Markdown use the two AST layers below. General text and source code share the source-document foundation without requiring a format-specific syntax tree.
 
-### Shared source document (planned)
+### Shared source document
 
 A source document owns exact source text, format identity, optional programming-language identity, document URI, and revision. It is the authority for source extraction, analysis requests, and future rewriting. Existing syntax trees should be associated with the source revision they describe.
+
+Implemented in v0.10.0: `SourceIdentity` (URI, `SourceFormat`, optional language) and `SourceRevision` live in `SquidCore`; `SourceDocument` in `SquidText` pairs them with a `TextSnapshot`. `SourceDocument.replace` applies one range replacement and advances the revision, or throws and changes nothing. Associating syntax trees with revisions is Milestone 4's analysis adapter.
 
 Preserve tabs, blank lines, trailing spaces, and original line terminators. The semantic model is a derived projection: existing org-mode and Markdown normalization changes line endings and drops blank-line trivia, so it cannot reconstruct the original source. Language servers must receive the original source rather than normalized text. This design operates on decoded text; file encoding and binary-file support are outside this extension.
 
@@ -256,13 +266,15 @@ This helps with:
 - debugging
 - source-to-AST mapping
 
-### External position mapping (planned)
+### External position mapping
 
 Squid's scanner currently uses UTF-8 byte offsets, one-based lines, and one-based grapheme-cluster columns. LSP positions use zero-based lines and offsets in a negotiated encoding, with UTF-16 as the default. These columns cannot be copied directly into `SourceLocation`. See the [LSP position specification](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.18/types/position.md).
 
 A reusable position map must convert between external positions and canonical source byte ranges for the exact source revision. Handle UTF-8 and UTF-16, emoji, combining characters, CRLF/CR/LF, and end-of-file positions. External ranges can end inside a grapheme cluster; preserve their byte boundaries rather than silently rounding them to Swift `Character` boundaries. Adapters must account for the current source-slicing helpers' character-boundary restriction.
 
 Build the line index once per source snapshot and reuse it across analysis results. Avoid rescanning the entire file separately for each symbol, token, or diagnostic.
+
+Implemented in v0.10.0 on `TextSnapshot`. Its tree caches UTF-8, UTF-16, and line-break counts per subtree, so the line index is part of every snapshot and costs nothing extra to build. `position(at:encoding:)` and `offset(of:encoding:)` convert LSP positions in UTF-8 or UTF-16; positions inside a grapheme cluster are valid, while an offset that splits a scalar, a position between the halves of a surrogate pair, or an offset between a CR and its LF returns `nil`. As LSP specifies, a character past the end of a line means the end of its content. `location(at:)` and `offset(of:)` convert `SourceLocation`s and accept only grapheme-cluster boundaries with matching line and column, so a stale location is rejected rather than reinterpreted.
 
 ## Swift 6 Design Choices
 
@@ -1139,7 +1151,7 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 ### Module and ownership boundaries
 
 - `SquidCore`: format-neutral source identity, revisions, byte ranges, annotations, and semantic document values; no frontend or LSP process dependency.
-- Proposed `SquidText`: indexed editable text storage, immutable snapshots, and coordinate conversion; depends only on `SquidCore`.
+- `SquidText` (since v0.10.0): indexed editable text storage, immutable snapshots, and coordinate conversion; depends only on `SquidCore`.
 - `SquidNormalize`: retain existing normalization and produce source mappings alongside semantic projections. Parser adapters stay in the format modules or integration layer.
 - `SquidStyle`: resolve user rules into platform-neutral resolved styles. Mapping them to terminal attributes or a graphical text stack is the frontend's job.
 - Proposed `SquidPresentation`: content runs, decorations, and source-to-presentation mappings; depends on `SquidCore` and `SquidStyle`, with no terminal or graphical geometry.
@@ -1194,6 +1206,8 @@ Acceptance: existing tests pass on both operating systems, coverage is reported 
 Acceptance: randomized edits match the string oracle; snapshots remain unchanged after subsequent edits; empty files, CRLF splits, non-ASCII text, and missing final newlines round-trip exactly. Benchmark localized edits and range lookup on 100 KiB, 1 MiB, and 10 MiB fixtures, including a long-line fixture.
 
 The storage approach follows the indexed-chunk rationale in [VS Code's text-buffer implementation](https://code.visualstudio.com/blogs/2018/03/23/text-buffer-reimplementation); its reported performance is not evidence of Swift performance. Validate Squid's own implementation and snapshot costs.
+
+Status: done in v0.10.0, in the new `SquidText` target, except verbatim text and code projections, which are [Phase H](implementation_plan.md#phase-h-text-and-code-documents). The tree is a persistent AVL tree of chunks of about 2 KiB, balanced with join-based operations. It differs from VS Code's piece table in one way: an edit rewrites the chunks on both sides of its range together with the new text, instead of keeping pieces that point into an append buffer. That keeps chunks from fragmenting under typing and keeps every node immutable, so snapshots can cross threads without locks. An edit costs O(log n) plus at most a few chunks of copying. Benchmark results are recorded in [the implementation plan](implementation_plan.md#phase-e-source-storage).
 
 ### Milestone 3: Transactions, history, and view state
 

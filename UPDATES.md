@@ -4,6 +4,23 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.10.0, 19:10 CET, phase e source storage)
+
+- implemented phase e of `Docs/implementation_plan.md` (milestone 2): new `SquidText`
+  target with `TextSnapshot`, `SourceDocument`, `TextLine`, `TextPosition`,
+  `PositionEncoding`, and `TextEditError`; `SourceRevision` and `SourceIdentity` added to
+  `SquidCore`
+- storage is a persistent avl tree of about 2 kib chunks with cached utf-8, utf-16, and
+  line-break counts; edits rewrite the chunks next to their range with the new text
+- rationale: immutable nodes make snapshots free and thread-safe, and rewriting neighbor
+  chunks instead of keeping append-buffer pieces stops typing from fragmenting the tree
+  at the cost of copying a few kib per edit
+- conversions for `SourceLocation` and lsp utf-8 and utf-16 positions are checked and
+  return nil instead of rounding; lsp positions past a line end clamp to it, as the spec says
+- added the `SquidTextBenchmark` executable in `Benchmarks/`; ci lint now covers it.
+  baseline recorded in the plan: about 7 to 9 microseconds per edit from 100 kib to 10 mib
+- version bump: 0.9.0 to 0.10.0 (MINOR - new public api)
+
 ### 2026-12-03 (v0.9.0, 17:55 CET, serialized coverage runs)
 
 - `Scripts/coverage.sh` now runs `swift test --no-parallel`

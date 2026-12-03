@@ -13,8 +13,9 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.9.0). Parsing, normalization, style resolution, the
-> document index, and transclusion work; editing is modeled but not implemented. Public APIs
+> **Status:** early development (v0.10.0). Parsing, normalization, style resolution, the
+> document index, transclusion, and source text storage work; editing sessions are not
+> implemented yet. Public APIs
 > may change between minor versions until 1.0.
 
 ## Features
@@ -51,6 +52,11 @@ the parser, decide its font, size, weight, and spacing.
   block in place, always live and read-only, with org-transclusion's `:only-contents` and
   `:lines`, excerpts, nested expansion, and cycle detection. `createLink` returns the edits
   that link to any heading or block, assigning it an ID when it has none.
+- **Source text storage.** `TextSnapshot` keeps exact source text in a balanced tree of
+  chunks: edits return a new snapshot in microseconds, even on 10 MiB files, and earlier
+  snapshots stay valid. It converts between byte offsets, lines, `SourceLocation`s, and LSP
+  positions in UTF-8 or UTF-16, and rejects positions that would split a character.
+  `SourceDocument` adds the URI, format, and a revision that advances with every edit.
 - **Safe fallback.** Constructs that are not yet supported are kept as raw blocks instead of
   being misread as paragraph text.
 - **Fully tested.** 100% line and region coverage across all source targets.
@@ -60,7 +66,8 @@ the parser, decide its font, size, weight, and spacing.
 - remaining org-mode and Markdown constructs (tables, block quotes, images, setext
   headings, timestamps, and more)
 - verbatim general text and source code, with optional analysis through language servers
-- a headless editing engine for editors built on Squid (no UI in this package)
+- editing sessions on top of the source storage: transactions, undo, selections, and
+  mapped presentation for editors built on Squid (no UI in this package)
 
 The full architecture and roadmap are in
 [`Docs/squid_software_design.md`](Docs/squid_software_design.md).
@@ -153,6 +160,7 @@ print(workspace.idInsertions.map(\.file.path))  // ["plan.org"]: it has no ID ye
 | `SquidReferences` | Resolved transclusion references (data model) |
 | `SquidEditor` | Editor model combining document, styles, index, and references (data model) |
 | `SquidWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
+| `SquidText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
 
 The `Squid` library product includes all modules.
 
@@ -162,7 +170,8 @@ The `Squid` library product includes all modules.
 swift build             # build
 swift test              # run all tests
 Scripts/coverage.sh     # run tests and enforce 100% line and region coverage
-swift format lint --strict --recursive Sources Tests Package.swift
+swift format lint --strict --recursive Sources Tests Benchmarks Package.swift
+swift run -c release SquidTextBenchmark   # time text storage on generated 100 KiB to 10 MiB files
 ```
 
 Work happens on the `develop` branch; `main` is reserved for releases. GitHub Actions lints

@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 17:55 CET (v0.9.0)
+**Last updated:** 2026-12-03 19:10 CET (v0.10.0)
 
 <!-- {preamble} -->
 
@@ -48,7 +48,7 @@ Windows, and transport findings are kept for when that postponed work resumes.
   `Docs/squid_software_design.md`
 - **Package Manager:** Swift Package Manager (`Package.swift`)
 - **Version:** tracked in `VERSION` at the repo root (see Semantic Versioning below)
-- **Testing:** swift-testing, one test target per source target (9 of each as of v0.8.0) — see
+- **Testing:** swift-testing, one test target per source target (10 of each as of v0.10.0) — see
   Testing below
 - **Version Control:** Git (initialized 2026-08-28); remote `origin` is
   `git@github.com:heikopanjas/squid.git`. `develop` is the default branch and receives all
@@ -148,9 +148,9 @@ testing, and concurrency skills) live in `.claude/skills/`.
   property drawers and Markdown front matter), then Phase 6 fragments and transclusion.
   The editor track follows: Milestone 2 source storage, then editing sessions and mapped
   presentation, then optional LSP analysis. Milestone 7 connects the engine's index and transclusion services to live
-  sessions and the host. Milestone 1 (Linux compatibility) is postponed. New shared
-  targets (`SquidText`, `SquidPresentation`, `SquidLSP`) remain proposals until
-  implemented with matching test targets. Preserve
+  sessions and the host. Milestone 1 (Linux compatibility) is postponed. `SquidText`
+  exists since v0.10.0; the other new shared targets (`SquidPresentation`, `SquidLSP`)
+  remain proposals until implemented with matching test targets. Preserve
   current APIs where possible; prefer measured platform fixes over a language rewrite.
 - **Planned text/code architecture:** retain authoritative source text, format/language
   identity, URI, and revision independently of semantic projections. General text stays
@@ -261,7 +261,26 @@ testing, and concurrency skills) live in `.claude/skills/`.
   parsers (`SquidOrg`, `SquidMarkdown`) depend only on `SquidCore`; `SquidNormalize`
   depends on both parsers plus `SquidCore`; `SquidStyle`/`SquidIndex` depend only on
   `SquidCore`; `SquidReferences` depends on `SquidIndex`; `SquidEditor` sits on top;
-  `SquidWorkspace` depends on the parsers, `SquidNormalize`, and `SquidIndex`
+  `SquidWorkspace` depends on the parsers, `SquidNormalize`, and `SquidIndex`;
+  `SquidText` depends only on `SquidCore`. The `SquidTextBenchmark` executable lives in
+  `Benchmarks/`, outside the library product and the coverage gate, and is linted with
+  `Sources` and `Tests`
+- **Source storage** (implemented in v0.10.0, see Milestone 2 in
+  `Docs/squid_software_design.md`): `TextSnapshot` is a persistent AVL tree of `TextNode`s
+  (`TextTree` holds the join-based operations; `join` is the only function that
+  rebalances). Nodes are immutable final classes, so snapshots are `Sendable` values that
+  share structure. Every node caches `TextMetrics` (UTF-8, UTF-16, line breaks, and whether
+  its text starts with LF or ends with CR, so a CRLF split across chunks counts once).
+  Chunks are slices of one buffer, about 2 KiB, never split a scalar, and may split a CRLF.
+  `replacing` rewrites the chunks on both sides of its range with the new text, so chunks
+  don't fragment. Offsets are UTF-8 and authoritative; every public read or conversion
+  checks its input and returns `nil` rather than rounding. LSP positions may fall inside a
+  grapheme cluster, `SourceLocation`s may not, and neither may fall between a CR and its
+  LF. Lines are zero-based in `TextLine`, `TextPosition`, and `lineIndex(at:)`, one-based
+  in `SourceLocation`. `TextSnapshotRandomTests` checks every query at every offset
+  against `TextOracle` (a `String` plus `SourceScanner`) after each random edit, on
+  8-byte chunks; keep it passing for any storage change, and rerun the benchmark when the
+  tree or chunking changes
 - **Coverage-friendly code:** a dictionary `default:` argument, a `?? fallback`, or a
   `guard … else` whose fallback can never run leaves an uncovered region and fails the
   gate. Restructure instead (return an optional from a public query that can be empty,
@@ -342,8 +361,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 146 files and `Tests/` 57 as of v0.9.0, after Phase D added
-  the fragment, transclusion, expansion, and link-creation types and their suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 160 files and `Tests/` 65 as of v0.10.0, after Phase E added
+  the source storage types and their suites). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -373,7 +392,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
 
 - Unit tests: `Tests/<TargetName>Tests/`, one test target per source target — `SquidCoreTests`,
   `SquidOrgTests`, `SquidMarkdownTests`, `SquidNormalizeTests`, `SquidStyleTests`,
-  `SquidIndexTests`, `SquidReferencesTests`, `SquidEditorTests`, `SquidWorkspaceTests` — each declared in
+  `SquidIndexTests`, `SquidReferencesTests`, `SquidEditorTests`, `SquidWorkspaceTests`, `SquidTextTests` — each declared in
   `Package.swift` and mirroring its source target's dependencies
 - Testing framework: **swift-testing** (`@Test`/`#expect`, parameterized with `@Test(arguments:)`)
   for all new tests, going forward. The original two cases in `Tests/SquidCoreTests/DocumentTests.swift`
@@ -382,7 +401,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.9.0 (146 source files, 2062 regions, 4994 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.10.0 (160 source files, 2266 regions, 5449 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing
@@ -422,8 +441,8 @@ Load the `swift-coding-conventions` skill before writing, reviewing, or refactor
 Load the `swift-build-commands` skill when building or running the project.
 
 Formatting follows `.swift-format` and is enforced by CI. Before asking for a commit, run
-`swift format format --in-place --recursive Sources Tests Package.swift`, then confirm
-`swift format lint --strict --recursive Sources Tests Package.swift` reports nothing.
+`swift format format --in-place --recursive Sources Tests Benchmarks Package.swift`, then confirm
+`swift format lint --strict --recursive Sources Tests Benchmarks Package.swift` reports nothing.
 
 <!-- {integration} -->
 

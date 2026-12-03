@@ -27,7 +27,7 @@ A and B are independent and can run in parallel. E is independent of the engine 
 A phase is done only when all of these hold:
 
 - [ ] `Scripts/coverage.sh` passes: all tests green, 100% line and region coverage
-- [ ] `swift format lint --strict --recursive Sources Tests Package.swift` reports nothing
+- [ ] `swift format lint --strict --recursive Sources Tests Benchmarks Package.swift` reports nothing
 - [ ] every new source target has a matching test target in the same change
 - [ ] public API has DocC `///` comments; non-obvious invariants are documented at the type that enforces them
 - [ ] the design doc's status line for the implemented Phase or Milestone is updated
@@ -182,17 +182,30 @@ Implements [Milestone 2](squid_software_design.md#milestone-2-source-storage-and
 
 Tasks:
 
-- [ ] add the `SquidText` and `SquidTextTests` targets; `SquidText` depends only on `SquidCore`
-- [ ] shared source document: exact text, URI, format or language identity, and a revision
-- [ ] balanced piece tree with retained chunks and cached UTF-8, UTF-16, and line metrics; immutable snapshots
-- [ ] range reads, line lookup, and atomic range replacement; checked conversions between source locations and LSP UTF-8/UTF-16 positions
-- [ ] line terminators: preserve existing ones; new breaks use the document's first terminator, or LF
+- [x] add the `SquidText` and `SquidTextTests` targets; `SquidText` depends only on `SquidCore`
+- [x] shared source document: exact text, URI, format or language identity, and a revision
+- [x] balanced piece tree with retained chunks and cached UTF-8, UTF-16, and line metrics; immutable snapshots
+- [x] range reads, line lookup, and atomic range replacement; checked conversions between source locations and LSP UTF-8/UTF-16 positions
+- [x] line terminators: preserve existing ones; new breaks use the document's first terminator, or LF
 
 Tests and gates:
 
-- [ ] randomized edits against a `String` oracle; snapshots unchanged after later edits
-- [ ] round trips for empty files, CRLF splits, non-ASCII text, and a missing final newline
-- [ ] a benchmark for localized edits on the 1 MiB fixture, recorded for K
+- [x] randomized edits against a `String` oracle; snapshots unchanged after later edits
+- [x] round trips for empty files, CRLF splits, non-ASCII text, and a missing final newline
+- [x] a benchmark for localized edits on the 1 MiB fixture, recorded for K
+
+Status: **done in v0.10.0** (2026-12-03). `SquidText` keeps chunks of about 2 KiB in a persistent AVL tree; an edit rewrites the chunks next to its range together with the new text, so typing never fragments the tree. `SourceIdentity` and `SourceRevision` live in `SquidCore`. Verbatim text and code projections remain Phase H. 160 source files, 2266 regions, 5449 lines, all at 100% coverage.
+
+Benchmark baseline for K, from `swift run -c release SquidTextBenchmark` on an Apple M3 Max (2026-12-03). Each cell is the median / 95th percentile in microseconds over 2,000 operations; edits type or delete one byte at a cursor in the middle and keep every earlier snapshot alive.
+
+| Fixture | Load (ms) | Insert | Delete | Line lookup | Offset to UTF-16 | UTF-16 to offset |
+|---|---|---|---|---|---|---|
+| 100 KiB | 0.2 | 6.1 / 8.6 | 7.4 / 9.9 | 3.4 / 6.2 | 6.7 / 12.5 | 8.1 / 15.8 |
+| 1 MiB | 1.5 | 7.4 / 9.1 | 8.8 / 11.2 | 3.5 / 6.3 | 7.0 / 13.1 | 8.2 / 15.8 |
+| 10 MiB | 14.9 | 8.8 / 10.8 | 10.2 / 12.3 | 3.9 / 6.8 | 7.6 / 13.2 | 9.3 / 16.1 |
+| 1 MiB, one line | 1.5 | 7.5 / 9.7 | 8.8 / 11.1 | 0.0 / 0.1 | 6.5 / 7.3 | 6.8 / 6.9 |
+
+Most of an edit's cost is rescanning the rewritten chunks; the tree depth adds little between 100 KiB and 10 MiB.
 
 ## Phase F: Transactions, history, and sessions
 
@@ -270,7 +283,7 @@ Implements [Milestone 8](squid_software_design.md#milestone-8-performance-and-de
 
 Tasks:
 
-- [ ] separate timings for storage, snapshots, parsing, projection, position lookup, and style resolution, using deterministic edit traces and documented hardware
+- [ ] separate timings for storage, snapshots, parsing, projection, position lookup, and style resolution, using deterministic edit traces and documented hardware. Storage and position lookup have a baseline from Phase E
 - [ ] target: a localized edit on the 1 MiB fixture, through to an updated presentation snapshot, well under 16 ms at p95 in release builds
 - [ ] property, replay, Unicode, and concurrency tests maintained; coverage gate kept at 100%
 - [ ] the API compatibility review and release notes for each release

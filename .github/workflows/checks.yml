@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Lint Sources And Tests
-        run: xcrun swift-format lint --strict --recursive Sources Tests Package.swift
+        run: xcrun swift-format lint --strict --recursive Sources Tests Benchmarks Package.swift
 
   test:
     name: Test And Coverage
