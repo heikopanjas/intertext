@@ -31,4 +31,20 @@ public struct SourceDocument: Sendable {
         self.text = text
         self.revision = self.revision.next
     }
+
+    /// Applies all `replacements` as one change and advances the revision once. Every range
+    /// refers to the current text; see `TextSnapshot.replacing(_:)`.
+    /// An empty list changes nothing and keeps the revision.
+    ///
+    /// Returns the change as applied, with the replacements that undo it. Throws
+    /// ``TextEditError`` when a range is invalid or two ranges overlap; then neither the text
+    /// nor the revision changes.
+    public mutating func replace(_ replacements: [TextReplacement]) throws(TextEditError) -> TextChange {
+        let (text, change) = try self.text.change(replacements)
+        if replacements.isEmpty == false {
+            self.text = text
+            self.revision = self.revision.next
+        }
+        return change
+    }
 }

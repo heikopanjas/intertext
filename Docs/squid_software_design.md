@@ -125,6 +125,11 @@ Squid/
 
     SquidEditor/
       EditorModel.swift
+      EditingSession.swift
+      EditCommand.swift
+      EditHistory.swift
+      Selection.swift
+      Transaction.swift
 
     SquidWorkspace/
       Workspace.swift
@@ -140,6 +145,8 @@ Squid/
 ```
 
 `SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions, link creation, and move plans. Since v0.9.0 it also expands transclusions.
+
+`SquidEditor` (since v0.11.0) adds editing sessions on top of `SquidText`: commands, revision-checked change sets, undo history, and per-view selections.
 
 `SquidText` (since v0.10.0) depends only on `SquidCore`. It holds source text as immutable snapshots and converts between byte offsets, `SourceLocation`s, and LSP positions. The `SquidTextBenchmark` executable in `Benchmarks/` times it and is not part of the library product.
 
@@ -765,7 +772,7 @@ A rename or move changes a document's path, not its ID, so `id:` links keep work
 - rewrites of the moved document's own relative links, since it now resolves them against a different directory
 - for links a path can't express after the move, such as a move into another root: a conversion to an `id:` link, plus an ID insertion if the moved document or the linked heading or fragment has no ID yet
 
-Every update is labeled with its reason (`rewritePath`, `convertToID`, `anchorCannotFollow`, `noUsableID`). The ID insertions that conversions rely on are collected once per file in `MovePlan.idInsertions`, so applying several conversions never inserts the same ID twice; a conversion's insertion must be applied with or before it. Milestone 3's atomic change sets will group them. For each affected link, the plan also states what it would resolve to if its edit is not applied.
+Every update is labeled with its reason (`rewritePath`, `convertToID`, `anchorCannotFollow`, `noUsableID`). The ID insertions that conversions rely on are collected once per file in `MovePlan.idInsertions`, so applying several conversions never inserts the same ID twice; a conversion's insertion must be applied with or before it. Since v0.11.0 a host can apply them together as one change set: `EditingSession.apply` takes one `Transaction` per file, with `TextReplacement(_:)` converting each `SourceEdit`. For each affected link, the plan also states what it would resolve to if its edit is not applied.
 
 Since v0.9.0, a path link with an anchor follows a move across roots too: it becomes an `id:` link to the heading or block the anchor matched, which gets a new ID if it has none. Each element gets one ID however many links need it. Only an anchor that matches nothing gets `anchorCannotFollow`.
 
@@ -1155,7 +1162,7 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 - `SquidNormalize`: retain existing normalization and produce source mappings alongside semantic projections. Parser adapters stay in the format modules or integration layer.
 - `SquidStyle`: resolve user rules into platform-neutral resolved styles. Mapping them to terminal attributes or a graphical text stack is the frontend's job.
 - Proposed `SquidPresentation`: content runs, decorations, and source-to-presentation mappings; depends on `SquidCore` and `SquidStyle`, with no terminal or graphical geometry.
-- `SquidEditor`: coordinate editing sessions, commands, history, and view state above text storage and presentation; consume format analysis through an explicit adapter contract. Preserve `EditorModel` as a compatible data projection during migration.
+- `SquidEditor`: coordinate editing sessions, commands, history, and view state above text storage and presentation; consume format analysis through an explicit adapter contract. Preserve `EditorModel` as a compatible data projection during migration. Since v0.11.0 it depends on `SquidText` and holds `EditingSession`.
 - `SquidIndex` / `SquidReferences`: consume current analysis for indexing, resolution, and reference updates. Proposed `SquidLSP` remains optional and supplies annotations through the same analysis boundary.
 - Frontends live in separate projects outside this repository. Each owns its event loop, platform resources, layout, and rendering.
 
@@ -1219,6 +1226,17 @@ Status: done in v0.10.0, in the new `SquidText` target, except verbatim text and
 - Support atomic change sets across documents: each transaction is checked against its own document's revision, the set applies all-or-nothing, and undo reverts it as one action in every affected document. Link creation and move plans need this when they insert an ID into a second document.
 
 Acceptance: command replay produces identical source and history regardless of input adapter; undo/redo restores exact text; selection transforms work across insertions and deletions; two views retain independent logical selections across the same edits; an atomic change set across two documents applies and undoes as one, and a stale revision in either rejects both. Viewport state belongs to frontends and is not tested here.
+
+Status: done in v0.11.0, in `SquidEditor`, except read-only transcluded content, which needs Milestone 4's presentation mapping. What was built:
+
+- `EditingSession` is a `Sendable` value that owns the open `SourceDocument`s, the views, and the history; a host keeps it in one place and serializes calls. `perform(_:in:)` runs an `EditCommand` in a view, `apply(_:)` runs a change set, and both return `DocumentChange`s with the previous and new revision and the replacements in the previous revision's coordinates.
+- A change set is a list of `Transaction`s, each naming one document, its expected revision, and `TextReplacement`s (UTF-8 range and text) in that revision's coordinates, in any order and not overlapping. Every revision and range is checked before anything changes. Replacements that only insert nothing are skipped and don't advance the revision.
+- History keeps undo and redo stacks per document, so undo in one document never reverts another's typing. An action that changed several documents sits on each of their stacks and undoes or redoes only while it is the latest action in all of them; otherwise the session throws `undoBlocked`. A new action discards its documents' redo stacks, and with them any action that also sat on another document's redo stack. Closing a document drops every action that touched it.
+- Typing merges into one action until any other command, a change set, or `endUndoGroup`; deletions merge the same way. Grouping uses no clock, so replaying the same commands gives the same history. Composition puts the composed text into the source at once, tracks it as marked ranges, and undoes as one action; cancelling reverts it and leaves no history; any other command, in any view, commits it.
+- `HistoryLimit` bounds the number of actions and the bytes of inserted and removed text they keep, dropping the oldest action in any document first and always keeping the newest. History keeps replacement text, not snapshots, so it never pins old chunks.
+- Selections are anchor and head offsets with an affinity that decides whether a caret stays before or moves after text inserted exactly at it. Mapping runs through a change's replacements in text order, so insertions sharing an offset keep their order. A non-empty selection never grows from insertions at its edges, and one inside replaced text collapses to the replacement's start. Overlapping selections merge, as do carets touching a selection.
+- Caret movement covers characters, line starts and ends, and the document start and end. Grapheme boundaries come from `TextSnapshot.characterBoundary(after:)` and `(before:)` in `SquidText`, which segment a small window starting at a known boundary (after a line terminator or between two ASCII characters, else the line start), so a step costs about 1 µs even on a 1 MiB line. Word movement and anything that depends on layout stay with the frontend, which selects the offsets it computes.
+- A caret mapped through another view's edit can end up inside a cluster, for example after a combining mark is inserted next to it. Deletion and movement accept that; `select` requires character boundaries.
 
 ### Milestone 4: Synchronization and mapped presentation
 

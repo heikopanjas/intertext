@@ -13,10 +13,10 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.10.0). Parsing, normalization, style resolution, the
-> document index, transclusion, and source text storage work; editing sessions are not
-> implemented yet. Public APIs
-> may change between minor versions until 1.0.
+> **Status:** early development (v0.11.0). Parsing, normalization, style resolution, the
+> document index, transclusion, source text storage, and headless editing sessions work;
+> mapped presentation is not implemented yet. Public APIs may change between minor
+> versions until 1.0.
 
 ## Features
 
@@ -57,6 +57,12 @@ the parser, decide its font, size, weight, and spacing.
   snapshots stay valid. It converts between byte offsets, lines, `SourceLocation`s, and LSP
   positions in UTF-8 or UTF-16, and rejects positions that would split a character.
   `SourceDocument` adds the URI, format, and a revision that advances with every edit.
+- **Editing sessions.** `EditingSession` runs editor commands (typing, deletion, line
+  breaks, selection, caret movement by grapheme cluster, input-method composition, undo,
+  and redo) over several views per document, each with its own selections. Change sets
+  across documents are checked against each document's revision and apply all or nothing.
+  Undo history is kept per document, groups typing, and stays within a configurable
+  budget. Key bindings and layout stay with the frontend.
 - **Safe fallback.** Constructs that are not yet supported are kept as raw blocks instead of
   being misread as paragraph text.
 - **Fully tested.** 100% line and region coverage across all source targets.
@@ -66,8 +72,8 @@ the parser, decide its font, size, weight, and spacing.
 - remaining org-mode and Markdown constructs (tables, block quotes, images, setext
   headings, timestamps, and more)
 - verbatim general text and source code, with optional analysis through language servers
-- editing sessions on top of the source storage: transactions, undo, selections, and
-  mapped presentation for editors built on Squid (no UI in this package)
+- mapped presentation for editors built on Squid: analysis of live sessions, resolved
+  styles, and source mappings (no UI in this package)
 
 The full architecture and roadmap are in
 [`Docs/squid_software_design.md`](Docs/squid_software_design.md).
@@ -147,6 +153,25 @@ print(plan.updates.flatMap(\.edits).map(\.edit.replacement))  // ["file:docs/des
 print(workspace.idInsertions.map(\.file.path))  // ["plan.org"]: it has no ID yet
 ```
 
+Edit through a session. It never touches files; the host loads and saves text:
+
+```swift
+import Foundation
+import SquidCore
+import SquidEditor
+import SquidText
+
+var session = EditingSession()
+let uri = URL(fileURLWithPath: "/notes/a.md")
+try session.open(SourceDocument(identity: SourceIdentity(uri: uri, format: .markdown, language: nil), text: TextSnapshot("# Notes\n")))
+let view = try session.openView(on: uri)
+_ = try session.perform(.move(.documentEnd, extending: false), in: view)
+let changes = try session.perform(.type("Hello"), in: view)
+print(changes[0].revision)  // SourceRevision(value: 1)
+_ = try session.perform(.undo, in: view)
+print(session.documents[uri]?.text.string ?? "")  // "# Notes\n"
+```
+
 ## Modules
 
 | Module | Purpose |
@@ -158,7 +183,7 @@ print(workspace.idInsertions.map(\.file.path))  // ["plan.org"]: it has no ID ye
 | `SquidStyle` | Style rules, themes, and cascade resolution into complete text and block styles |
 | `SquidIndex` | Incremental, format-free index: link resolution, backlinks, broken links, ID claims |
 | `SquidReferences` | Resolved transclusion references (data model) |
-| `SquidEditor` | Editor model combining document, styles, index, and references (data model) |
+| `SquidEditor` | Editing sessions: commands, change sets, undo history, and per-view selections; plus the `EditorModel` data model |
 | `SquidWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
 | `SquidText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
 

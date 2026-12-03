@@ -205,6 +205,8 @@ Benchmark baseline for K, from `swift run -c release SquidTextBenchmark` on an A
 | 10 MiB | 14.9 | 8.8 / 10.8 | 10.2 / 12.3 | 3.9 / 6.8 | 7.6 / 13.2 | 9.3 / 16.1 |
 | 1 MiB, one line | 1.5 | 7.5 / 9.7 | 8.8 / 11.1 | 0.0 / 0.1 | 6.5 / 7.3 | 6.8 / 6.9 |
 
+Phase F added a caret step column: one `characterBoundary(after:)` and one `characterBoundary(before:)` at a random offset. Median / 95th percentile in microseconds: 0.4 / 0.8 (100 KiB), 0.6 / 1.0 (1 MiB), 0.8 / 1.4 (10 MiB), and 0.6 / 1.2 (1 MiB, one line). The other columns matched the baseline within noise.
+
 Most of an edit's cost is rescanning the rewritten chunks; the tree depth adds little between 100 KiB and 10 MiB.
 
 ## Phase F: Transactions, history, and sessions
@@ -215,14 +217,16 @@ Implements [Milestone 3](squid_software_design.md#milestone-3-transactions-histo
 
 Tasks:
 
-- [ ] commands: insert, delete, replace, selection, movement, undo, and redo. Key bindings stay outside Squid
-- [ ] transactions validated against an expected revision: non-overlapping edits apply atomically; invalid ranges and stale revisions are rejected without partial changes
-- [ ] atomic change sets across documents. This replaces the interim `SourceEditGroup` from C and D
-- [ ] undo grouping by command, typing, and composition boundaries; a bounded history budget
-- [ ] selections as anchor and head with affinity, transformed through edits; several independent logical views per document
-- [ ] keep `EditorModel` compatible as a data projection
+- [x] commands: insert, delete, replace, selection, movement, undo, and redo. Key bindings stay outside Squid
+- [x] transactions validated against an expected revision: non-overlapping edits apply atomically; invalid ranges and stale revisions are rejected without partial changes
+- [x] atomic change sets across documents. This replaces the interim `SourceEditGroup` from C and D
+- [x] undo grouping by command, typing, and composition boundaries; a bounded history budget
+- [x] selections as anchor and head with affinity, transformed through edits; several independent logical views per document
+- [x] keep `EditorModel` compatible as a data projection (unchanged)
 
 Tests: command replay gives identical source and history; undo and redo restore exact text; a two-document change set applies and undoes as one, and a stale revision in either document rejects both.
+
+Status: **done in v0.11.0** (2026-12-03). `EditingSession` in `SquidEditor` owns the documents, views, and an `EditHistory` with undo and redo stacks per document; a change set's action sits on the stack of every document it changed and undoes only while it is the latest action in each. `[Transaction]` is the change set; `TextReplacement(SourceEdit)` turns the engine's edits into transaction payloads. Caret movement by grapheme cluster lives in `SquidText` (`characterBoundary(after:)` and `(before:)`) and reads a 64-byte window, widening only for longer clusters. Word movement and up and down stay with the frontend for now. 182 source files, 2602 regions, 6126 lines, all at 100% coverage.
 
 ## Phase G: Analysis adapter and presentation
 

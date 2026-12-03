@@ -1,8 +1,10 @@
 /// One replacement in one source text: `range` is replaced by `replacement`; an empty range
 /// inserts.
 ///
-/// Interim contract until revisioned transactions exist: an edit is only valid for the exact
-/// text it was computed from. Apply it to that text, or recompute it.
+/// An edit is only valid for the exact text it was computed from. Apply it to that text, or
+/// recompute it. In an editing session, turn it into a `TextReplacement` inside a
+/// `Transaction` that names the revision it was computed against; the session then rejects
+/// it once the document has moved on.
 public struct SourceEdit: Sendable, Equatable {
     public var range: SourceSpan
     public var replacement: String

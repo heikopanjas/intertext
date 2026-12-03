@@ -4,6 +4,29 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.11.0, 17:00 CET, phase f editing sessions)
+
+- implemented phase f of `Docs/implementation_plan.md` (milestone 3): `EditingSession` in
+  `SquidEditor` with `EditCommand`, `Transaction`, `DocumentChange`, `EditHistory`,
+  `HistoryLimit`, `Selection`, `EditorView`, and `EditError`; `SquidEditor` now depends on
+  `SquidText`
+- added to `SquidText`: `TextReplacement`, `TextChange`, multi-range `replacing` and
+  `SourceDocument.replace` that return the inverse, grapheme-cluster `characterBoundary`
+  lookups, and `TextEditError.overlappingReplacements`
+- undo stacks are per document; a change set across documents undoes as one action only
+  while it is the latest action in each of them
+- rationale: undo in one file should never revert typing in another, and a cross-file
+  action that can't undo everywhere must not undo anywhere
+- typing, deletion, and composition grouping use explicit boundaries, no clock, so
+  replaying commands reproduces history exactly
+- caret steps segment a small window from a boundary known from two bytes, so they cost
+  about 1 microsecond even on a 1 mib line; the benchmark gained a caret step column
+- `SourceEdit` docs now point to transactions instead of the interim contract
+- note: the v0.10.0 entry below gives 19:10 cet, but phase e was committed at 16:43; the
+  system clock read 17:00 cet when this entry was written
+- version bump: 0.10.0 to 0.11.0 (MINOR - new public api, and a new case in
+  `TextEditError`, allowed before 1.0)
+
 ### 2026-12-03 (v0.10.0, 19:10 CET, phase e source storage)
 
 - implemented phase e of `Docs/implementation_plan.md` (milestone 2): new `SquidText`

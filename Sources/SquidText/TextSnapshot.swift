@@ -52,7 +52,7 @@ public struct TextSnapshot: Sendable {
 
     /// The text in `range`, or `nil` when the range lies outside the text or splits a scalar.
     public func text(in range: Range<Int>) -> String? {
-        guard self.isScalarBoundary(range.lowerBound) == true, self.isScalarBoundary(range.upperBound) == true else {
+        guard self.isValid(range) == true else {
             return nil
         }
         return self.string(in: range)
@@ -64,9 +64,25 @@ public struct TextSnapshot: Sendable {
     /// The chunks on either side of the range are rewritten together with the replacement, so
     /// repeated small edits in one place don't leave a trail of tiny chunks.
     public func replacing(_ range: Range<Int>, with replacement: String) -> TextSnapshot? {
-        guard self.isScalarBoundary(range.lowerBound) == true, self.isScalarBoundary(range.upperBound) == true else {
+        guard self.isValid(range) == true else {
             return nil
         }
+        return self.uncheckedReplacing(range, with: replacement)
+    }
+
+    /// A snapshot with `edit` applied, or `nil` when its range doesn't name valid locations in
+    /// this text (see `range(of:)`).
+    public func applying(_ edit: SourceEdit) -> TextSnapshot? {
+        guard let range = self.range(of: edit.range) else {
+            return nil
+        }
+        return self.replacing(range, with: edit.replacement)
+    }
+
+    // MARK: - Internal
+
+    /// `replacing(_:with:)` for a range already known to be valid.
+    func uncheckedReplacing(_ range: Range<Int>, with replacement: String) -> TextSnapshot {
         let (before, rest) = TextTree.split(self.root, at: range.lowerBound)
         let after = TextTree.split(rest, at: range.count).1
         let (head, leading) = TextTree.removeLast(before)
@@ -82,17 +98,6 @@ public struct TextSnapshot: Sendable {
         let middle = TextTree.build(ArraySlice(TextChunk.chunks(of: bytes, limit: self.chunkLimit)))
         return TextSnapshot(root: TextTree.concat(TextTree.concat(head, middle), tail), chunkLimit: self.chunkLimit)
     }
-
-    /// A snapshot with `edit` applied, or `nil` when its range doesn't name valid locations in
-    /// this text (see `range(of:)`).
-    public func applying(_ edit: SourceEdit) -> TextSnapshot? {
-        guard let range = self.range(of: edit.range) else {
-            return nil
-        }
-        return self.replacing(range, with: edit.replacement)
-    }
-
-    // MARK: - Internal reads
 
     /// The byte at `offset`, or `nil` outside the text.
     func byte(at offset: Int) -> UInt8? {

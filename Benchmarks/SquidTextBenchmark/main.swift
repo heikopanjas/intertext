@@ -15,8 +15,8 @@ let fixtures = [
 ]
 let repetitions = 2000
 
-print("| fixture | load (ms) | insert | delete | line lookup | offset to UTF-16 | UTF-16 to offset |")
-print("|---|---|---|---|---|---|---|")
+print("| fixture | load (ms) | insert | delete | line lookup | offset to UTF-16 | UTF-16 to offset | caret step |")
+print("|---|---|---|---|---|---|---|---|")
 for fixture in fixtures {
     let start = ContinuousClock.now
     let original = TextSnapshot(fixture.text)
@@ -48,6 +48,13 @@ for fixture in fixtures {
     let lines = (0 ..< repetitions).map { _ in return Int(generator.next() % UInt64(original.lineCount)) }
     let offsets = (0 ..< repetitions).compactMap { _ in return original.line(at: Int(generator.next() % UInt64(original.lineCount)))?.range.upperBound }
     let positions = offsets.compactMap { original.position(at: $0) }
+    let carets = (0 ..< repetitions).map { _ in
+        var offset = Int(generator.next() % UInt64(original.utf8Count))
+        while original.text(in: offset ..< offset) == nil {
+            offset -= 1
+        }
+        return offset
+    }
     var sink = 0
     let lineLookup = Timing(count: repetitions) { index in
         sink &+= original.line(at: lines[index])?.range.lowerBound ?? 0
@@ -58,9 +65,13 @@ for fixture in fixtures {
     let toOffset = Timing(count: positions.count) { index in
         sink &+= original.offset(of: positions[index]) ?? 0
     }
+    let caretStep = Timing(count: repetitions) { index in
+        sink &+= original.characterBoundary(after: carets[index]) ?? 0
+        sink &+= original.characterBoundary(before: carets[index]) ?? 0
+    }
 
     print(
-        "| \(fixture.name) | \(String(format: "%.1f", loadMilliseconds)) | \(insert.description) | \(delete.description) | \(lineLookup.description) | \(toPosition.description) | \(toOffset.description) |"
+        "| \(fixture.name) | \(String(format: "%.1f", loadMilliseconds)) | \(insert.description) | \(delete.description) | \(lineLookup.description) | \(toPosition.description) | \(toOffset.description) | \(caretStep.description) |"
     )
     precondition(snapshot.string == fixture.text && sink != 0 && history.count == 2 * repetitions, "benchmark edits went wrong")
 }

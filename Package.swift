@@ -52,7 +52,7 @@ let package = Package(
         ),
         .target(
             name: "SquidEditor",
-            dependencies: ["SquidCore", "SquidStyle", "SquidIndex", "SquidReferences"]
+            dependencies: ["SquidCore", "SquidStyle", "SquidIndex", "SquidReferences", "SquidText"]
         ),
         .target(
             name: "SquidWorkspace",
@@ -97,7 +97,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SquidEditorTests",
-            dependencies: ["SquidEditor", "SquidCore", "SquidStyle", "SquidIndex", "SquidReferences"]
+            dependencies: ["SquidEditor", "SquidCore", "SquidStyle", "SquidIndex", "SquidReferences", "SquidText"]
         ),
         .testTarget(
             name: "SquidWorkspaceTests",

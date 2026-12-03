@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 19:10 CET (v0.10.0)
+**Last updated:** 2026-12-03 17:00 CET (v0.11.0)
 
 <!-- {preamble} -->
 
@@ -149,7 +149,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   The editor track follows: Milestone 2 source storage, then editing sessions and mapped
   presentation, then optional LSP analysis. Milestone 7 connects the engine's index and transclusion services to live
   sessions and the host. Milestone 1 (Linux compatibility) is postponed. `SquidText`
-  exists since v0.10.0; the other new shared targets (`SquidPresentation`, `SquidLSP`)
+  exists since v0.10.0 and `SquidEditor` holds editing sessions since v0.11.0; the other new shared targets (`SquidPresentation`, `SquidLSP`)
   remain proposals until implemented with matching test targets. Preserve
   current APIs where possible; prefer measured platform fixes over a language rewrite.
 - **Planned text/code architecture:** retain authoritative source text, format/language
@@ -260,7 +260,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
 - Follow the module boundaries in `Package.swift`: `SquidCore` has no dependencies; format
   parsers (`SquidOrg`, `SquidMarkdown`) depend only on `SquidCore`; `SquidNormalize`
   depends on both parsers plus `SquidCore`; `SquidStyle`/`SquidIndex` depend only on
-  `SquidCore`; `SquidReferences` depends on `SquidIndex`; `SquidEditor` sits on top;
+  `SquidCore`; `SquidReferences` depends on `SquidIndex`; `SquidEditor` sits on top and, since v0.11.0,
+  also depends on `SquidText`;
   `SquidWorkspace` depends on the parsers, `SquidNormalize`, and `SquidIndex`;
   `SquidText` depends only on `SquidCore`. The `SquidTextBenchmark` executable lives in
   `Benchmarks/`, outside the library product and the coverage gate, and is linted with
@@ -281,6 +282,19 @@ testing, and concurrency skills) live in `.claude/skills/`.
   against `TextOracle` (a `String` plus `SourceScanner`) after each random edit, on
   8-byte chunks; keep it passing for any storage change, and rerun the benchmark when the
   tree or chunking changes
+- **Editing sessions** (implemented in v0.11.0, see Milestone 3 in
+  `Docs/squid_software_design.md`): `EditingSession` is a value that owns documents,
+  views, and `EditHistory`. Every mutation goes through `commit`, which applies all
+  documents' replacements on copies and assigns them only when all succeed, then maps
+  every view's selections; undo, redo, and cancelled composition reuse it. History keeps
+  undo and redo stacks of action IDs per document; a change set's action sits on every
+  stack it touched and undoes only while it is on top of all of them. Grouping never reads
+  a clock, so command replay is deterministic; keep it that way. `Selection.map` walks
+  replacements in text order with running offsets, so insertions sharing an offset keep
+  their order. Grapheme caret steps live in `SquidText` and segment a window that starts
+  at a boundary known from two bytes (after a line terminator, between two ASCII
+  characters) or at the line start; `TextSnapshotCharacterTests` checks them against
+  `String` at every offset
 - **Coverage-friendly code:** a dictionary `default:` argument, a `?? fallback`, or a
   `guard … else` whose fallback can never run leaves an uncovered region and fails the
   gate. Restructure instead (return an optional from a public query that can be empty,
@@ -361,8 +375,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 160 files and `Tests/` 65 as of v0.10.0, after Phase E added
-  the source storage types and their suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 182 files and `Tests/` 71 as of v0.11.0, after Phase F added
+  the editing session types and their suites). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -401,7 +415,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.10.0 (160 source files, 2266 regions, 5449 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.11.0 (182 source files, 2602 regions, 6126 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing
