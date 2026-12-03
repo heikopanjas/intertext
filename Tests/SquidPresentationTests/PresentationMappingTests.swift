@@ -104,7 +104,10 @@ struct PresentationMappingTests {
         let origin = TextOrigin(text: 0 ..< 2, source: 0 ..< 5)
         let block = PresentationBlock(kind: .paragraph, textStyle: .builtInDefault, runs: [PresentationRun(text: "ab", textStyle: .builtInDefault, origins: [origin])], source: 0 ..< 5)
         #expect(block.origins == [origin])
-        let custom = PresentationSnapshot(document: PresentationFixture.uri, revision: .initial, content: Document(), blocks: [block], diagnostics: [])
+        let content = Document(blocks: [.paragraph(Paragraph(inlines: [.text("ab")], span: SourceSpan(start: .start, end: SourceLocation(utf8Offset: 5, line: 2, column: 4))))])
+        let origins = [BlockOrigin(span: content.blocks.first?.span, inlines: [InlineOrigin(text: [origin])])]
+        let custom = PresentationSnapshot(document: PresentationFixture.uri, revision: .initial, content: content, origins: origins)
+        #expect(custom.blocks.first?.runs.first?.origins == block.runs.first?.origins)
         #expect(custom.sourceOffset(at: PresentationPosition(block: 0, offset: 1)) == 5)
         #expect(custom.position(forSource: 3, affinity: .preceding) == PresentationPosition(block: 0, offset: 0))
         #expect(custom.position(forSource: 3, affinity: .following) == PresentationPosition(block: 0, offset: 2))

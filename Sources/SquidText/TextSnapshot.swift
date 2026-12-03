@@ -105,7 +105,7 @@ public struct TextSnapshot: Sendable {
     }
 
     /// The text in `range`, which must fall on scalar boundaries inside the text.
-    func string(in range: Range<Int>) -> String {
+    package func string(in range: Range<Int>) -> String {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(range.count)
         TextTree.append(self.root, from: range.lowerBound, to: range.upperBound, into: &bytes)

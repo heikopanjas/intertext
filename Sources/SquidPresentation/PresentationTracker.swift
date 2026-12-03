@@ -41,6 +41,12 @@ public struct PresentationTracker: Sendable {
         let previous = self.presentation
         self.presentation = snapshot
         self.sourceChanged(to: snapshot.revision)
+        // An incremental update already knows which blocks it replaced.
+        if let derivation = snapshot.derivation, derivation.previousRevision == previous?.revision {
+            return PresentationUpdate(
+                document: self.document, previousRevision: derivation.previousRevision, revision: snapshot.revision, removedBlocks: derivation.removedBlocks,
+                insertedBlocks: derivation.insertedBlocks)
+        }
         let old = (previous?.blocks ?? []).map(\.rebased)
         let new = snapshot.blocks.map(\.rebased)
         var prefix = 0

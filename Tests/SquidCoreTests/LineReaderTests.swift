@@ -22,9 +22,25 @@ struct LineReaderTests {
 
     @Test
     func peekOutOfRangeReturnsNil() {
-        let reader = LineReader("a")
+        var reader = LineReader("a")
         #expect(reader.peek(-1) == nil)
         #expect(reader.peek(1) == nil)
+    }
+
+    @Test
+    func furthestRemembersTheDeepestLookahead() {
+        var reader = LineReader("a\nb\nc", startingAt: SourceLocation(utf8Offset: 10, line: 3, column: 1))
+        #expect(reader.furthest == -1)
+        _ = reader.peek(2)
+        _ = reader.peek()
+        #expect(reader.furthest == 2)
+        reader.advance()
+        reader.markFurthest()
+        #expect(reader.furthest == 1)
+        _ = reader.peek(5)
+        #expect(reader.furthest == 6)
+        #expect(reader.lines.first?.span.start == SourceLocation(utf8Offset: 10, line: 3, column: 1))
+        #expect(LineReader("", startingAt: SourceLocation(utf8Offset: 4, line: 2, column: 1)).endLocation == SourceLocation(utf8Offset: 4, line: 2, column: 1))
     }
 
     @Test

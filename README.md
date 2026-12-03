@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.14.0). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.15.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may
@@ -71,6 +71,12 @@ the parser, decide its font, size, weight, and spacing.
   bytes, with an affinity for the hidden markup around `**bold**`. Transcluded content is
   shown read-only. `PresentationTracker` keeps late background results from replacing
   newer ones and reports which blocks changed.
+- **Incremental analysis.** `DocumentAnalyzer.update(_:to:through:)` reparses only the
+  part of an org or Markdown document that an edit can affect and moves the rest without
+  copying it. A character typed into a 1 MiB document reaches an updated presentation in
+  about 1.3 ms at the 95th percentile on an Apple M3 Max, against a 16 ms frame. Every
+  update equals a full analysis of the new text, which a property test checks on random
+  edits.
 - **Text and code documents.** Plain text becomes one verbatim block and a source file one
   whole-file code block, both byte for byte, so tabs, trailing spaces, mixed line endings,
   and a missing final newline survive, and org or Markdown markup in plain text stays text.
@@ -95,7 +101,6 @@ the parser, decide its font, size, weight, and spacing.
 - remaining org-mode and Markdown constructs (tables, block quotes, images, setext
   headings, timestamps, and more)
 - optional code analysis through language servers, feeding the annotation models
-- incremental analysis, so presentation keeps up with typing in large documents
 
 The full architecture and roadmap are in
 [`Docs/squid_software_design.md`](Docs/squid_software_design.md).
@@ -251,7 +256,7 @@ print(live.isDirty(note))  // false
 | `SquidReferences` | Resolved transclusion references (data model) |
 | `SquidEditor` | Editing sessions: commands, change sets, undo history, and per-view selections; plus the `EditorModel` data model |
 | `SquidWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
-| `SquidPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, and source mappings |
+| `SquidPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, source mappings, and incremental updates |
 | `SquidText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
 | `SquidCode` | Languages by file name, comment syntax, and the `squid-id:` marker of source code files |
 | `SquidHost` | Live workspace: index and session together, change sets, load, save, external changes, and recovery journals |
@@ -265,7 +270,7 @@ swift build             # build
 swift test              # run all tests
 Scripts/coverage.sh     # run tests and enforce 100% line and region coverage
 swift format lint --strict --recursive Sources Tests Benchmarks Package.swift
-swift run -c release SquidTextBenchmark   # time text storage and full analysis on generated fixtures
+swift run -c release SquidTextBenchmark   # time storage, analysis stages, and incremental edits
 ```
 
 Work happens on the `develop` branch; `main` is reserved for releases. GitHub Actions lints

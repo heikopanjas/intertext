@@ -52,13 +52,17 @@ public struct PresentationBlock: Sendable, Equatable {
     /// This block as if it started at source offset 0, so blocks that an edit elsewhere only
     /// moved compare equal.
     var rebased: PresentationBlock {
-        let base = self.source?.lowerBound ?? 0
+        return self.shifted(by: -(self.source?.lowerBound ?? 0))
+    }
+
+    /// This block with its source offsets moved by `offset` bytes.
+    func shifted(by offset: Int) -> PresentationBlock {
         let runs = self.runs.map { run in
             return PresentationRun(
                 text: run.text, textStyle: run.textStyle, decorations: run.decorations,
-                origins: run.origins.map { TextOrigin(text: $0.text, source: $0.source.lowerBound - base ..< $0.source.upperBound - base) })
+                origins: run.origins.map { TextOrigin(text: $0.text, source: $0.source.lowerBound + offset ..< $0.source.upperBound + offset) })
         }
-        let source = self.source.map { 0 ..< $0.count }
+        let source = self.source.map { $0.lowerBound + offset ..< $0.upperBound + offset }
         return PresentationBlock(
             kind: self.kind, containers: self.containers, textStyle: self.textStyle, blockStyle: self.blockStyle, runs: runs, source: source, isGenerated: self.isGenerated)
     }

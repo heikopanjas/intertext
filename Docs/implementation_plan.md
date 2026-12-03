@@ -295,10 +295,12 @@ Implements [Milestone 8](squid_software_design.md#milestone-8-performance-and-de
 
 Tasks:
 
-- [ ] separate timings for storage, snapshots, parsing, projection, position lookup, and style resolution, using deterministic edit traces and documented hardware. Storage and position lookup have a baseline from Phase E; full analysis has one from Phase G
-- [ ] target: a localized edit on the 1 MiB fixture, through to an updated presentation snapshot, well under 16 ms at p95 in release builds
-- [ ] property, replay, Unicode, and concurrency tests maintained; coverage gate kept at 100%
-- [ ] the API compatibility review and release notes for each release
+- [x] separate timings for storage, snapshots, parsing, projection, position lookup, and style resolution, using deterministic edit traces and documented hardware. Storage and position lookup have a baseline from Phase E; full analysis has one from Phase G
+- [x] target: a localized edit on the 1 MiB fixture, through to an updated presentation snapshot, well under 16 ms at p95 in release builds
+- [x] property, replay, Unicode, and concurrency tests maintained; coverage gate kept at 100%
+- [x] the API compatibility review and release notes for each release
+
+Status: **done in v0.15.0** (2026-12-03). The stage timings showed full analysis of 1 MiB at 325 ms (parse 171, normalize 103, style 10, flatten 46), so the maintainer chose segmented incremental analysis: parsers record each top-level group's lookahead, the normalizer joins groups into segments that share no state, snapshots store segments with relative positions, and `DocumentAnalyzer.update(_:to:through:)` reparses only from the first segment whose lookahead reaches the change until the parse meets the old segments again. A typed character in the middle of the 1 MiB fixture reaches an updated presentation and tracker report in 1.12 ms median and 1.27 ms p95 (Apple M3 Max, release build), and presentation position mapping takes 1 to 2 µs. A seeded property test checks incremental updates against full analysis on random org and Markdown edits; a concurrency test offers parallel analyses in completion order. The API review and the draft notes for the first release are in [api_review.md](api_review.md); CI's release notes list the commits. 246 source files, 3370 regions, 7976 lines, all at 100% coverage.
 
 ## Decisions to settle along the way
 
@@ -306,6 +308,6 @@ Tasks:
 |---|---|
 | Slug algorithm in full | C |
 | GitHub anchor behaviour with ID comments (manual check) | B, before relying on it in C |
-| Analysis invalidation strategy | G (settled 2026-12-03: full reanalysis per revision, newest result wins) |
+| Analysis invalidation strategy | G (settled 2026-12-03: full reanalysis per revision, newest result wins); K (2026-12-03: segmented incremental analysis that must equal it) |
 | Durable recovery storage | J (settled 2026-12-03: host-persisted `Codable` journal) |
 | Minimum dependency deployment versions | the first phase that adds a dependency |

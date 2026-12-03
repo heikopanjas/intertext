@@ -33,14 +33,14 @@ package struct SourceLine: Sendable, Equatable {
     ///
     /// `""` yields `[]`. `"a"` yields one line with an empty terminator.
     /// `"a\n"` yields one line. `"a\n\n"` yields two lines, the second blank. With a
-    /// `limit`, only the first `limit` lines are split off.
-    package static func split(_ source: String, limit: Int = .max) -> [SourceLine] {
+    /// `limit`, only the first `limit` lines are split off. Locations start at `location`.
+    package static func split(_ source: String, startingAt location: SourceLocation = .start, limit: Int = .max) -> [SourceLine] {
         guard source.isEmpty == false else {
             return []
         }
 
         var lines: [SourceLine] = []
-        var scanner = SourceScanner(source)
+        var scanner = SourceScanner(Substring(source), startingAt: location)
 
         while scanner.isAtEnd == false, lines.count < limit {
             let lineStart = scanner.location

@@ -79,7 +79,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "SquidTextBenchmark",
-            dependencies: ["SquidText", "SquidCore", "SquidStyle", "SquidPresentation"],
+            dependencies: ["SquidText", "SquidCore", "SquidStyle", "SquidPresentation", "SquidMarkdown", "SquidNormalize"],
             path: "Benchmarks/SquidTextBenchmark"
         ),
         .testTarget(

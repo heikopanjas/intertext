@@ -9,44 +9,59 @@ import SquidCore
 /// into it — it is reclassified on its own, most often becoming a paragraph.
 struct MarkdownBlockParser {
     func parse(_ source: String) -> [MarkdownNode] {
-        var reader = LineReader(source)
-        var nodes: [MarkdownNode] = []
-        if let frontMatter = MarkdownFrontMatterParser.parse(&reader) {
-            nodes.append(.frontMatter(frontMatter))
+        return self.groups(source).flatMap(\.nodes)
+    }
+
+    /// The top-level nodes of `source`, one group per node, with each node's lookahead.
+    /// `source` starts at `location`; with `resuming`, it continues a document after its
+    /// start, so no front matter is read.
+    func groups(_ source: String, startingAt location: SourceLocation = .start, resuming: Bool = false) -> [NodeGroup<MarkdownNode>] {
+        var reader = LineReader(source, startingAt: location)
+        var groups: [NodeGroup<MarkdownNode>] = []
+        // Looking for front matter that never closes reads to the end; the first node depends
+        // on that search too.
+        var inheritsLookahead = resuming == false
+        if resuming == false, let frontMatter = MarkdownFrontMatterParser.parse(&reader) {
+            groups.append(NodeGroup(nodes: [.frontMatter(frontMatter)], reader: reader))
+            inheritsLookahead = false
         }
 
         while let line = reader.peek() {
-            if line.isBlank == true {
-                nodes.append(.blank(Self.consumeBlank(line, &reader)))
-                continue
+            if inheritsLookahead == false {
+                reader.markFurthest()
             }
-            if let heading = Self.parseHeading(line) {
-                reader.advance()
-                nodes.append(.heading(heading))
-                continue
-            }
-            if let opening = Self.fencedCodeBlockOpening(line) {
-                nodes.append(.fencedCodeBlock(Self.parseFencedCodeBlock(line, opening, &reader)))
-                continue
-            }
-            if let marker = Self.topLevelListMarker(line) {
-                nodes.append(.list(Self.parseList(line, marker, &reader)))
-                continue
-            }
-            if let idLine = Self.idLine(line) {
-                reader.advance()
-                nodes.append(.idLine(idLine))
-                continue
-            }
-            if Self.isOutOfScopeBlockStarter(line) == true {
-                reader.advance()
-                nodes.append(.unknown(MarkdownUnknownLines(text: String(line.text), span: line.span, fullSpan: line.fullSpan)))
-                continue
-            }
-            nodes.append(.paragraph(Self.consumeParagraph(line, &reader)))
+            inheritsLookahead = false
+            let node = Self.node(at: line, &reader)
+            groups.append(NodeGroup(nodes: [node], reader: reader))
         }
 
-        return nodes
+        return groups
+    }
+
+    /// The top-level node starting at `line`, the reader's current line.
+    private static func node(at line: SourceLine, _ reader: inout LineReader) -> MarkdownNode {
+        if line.isBlank == true {
+            return .blank(Self.consumeBlank(line, &reader))
+        }
+        if let heading = Self.parseHeading(line) {
+            reader.advance()
+            return .heading(heading)
+        }
+        if let opening = Self.fencedCodeBlockOpening(line) {
+            return .fencedCodeBlock(Self.parseFencedCodeBlock(line, opening, &reader))
+        }
+        if let marker = Self.topLevelListMarker(line) {
+            return .list(Self.parseList(line, marker, &reader))
+        }
+        if let idLine = Self.idLine(line) {
+            reader.advance()
+            return .idLine(idLine)
+        }
+        if Self.isOutOfScopeBlockStarter(line) == true {
+            reader.advance()
+            return .unknown(MarkdownUnknownLines(text: String(line.text), span: line.span, fullSpan: line.fullSpan))
+        }
+        return .paragraph(Self.consumeParagraph(line, &reader))
     }
 
     // MARK: - Blank lines

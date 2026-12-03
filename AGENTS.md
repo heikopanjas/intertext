@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 20:30 CET (v0.14.0)
+**Last updated:** 2026-12-03 21:52 CET (v0.15.0)
 
 <!-- {preamble} -->
 
@@ -153,6 +153,18 @@ testing, and concurrency skills) live in `.claude/skills/`.
   `SquidPresentation` exists since v0.12.0, `SquidCode` since v0.13.0, and `SquidHost` since v0.14.0; `SquidLSP` remains a proposal until implemented
   with a matching test target. Preserve
   current APIs where possible; prefer measured platform fixes over a language rewrite.
+- **Incremental analysis** (implemented in v0.15.0, see Milestone 8 in
+  `Docs/squid_software_design.md`): `DocumentAnalyzer.update(_:to:through:)` must always
+  equal `analyze(_:)` of the new text; `IncrementalAnalysisTests` checks that on random
+  edits, so extend its piece lists when a parser learns a construct. Its correctness rests
+  on three invariants. First, every parser read of lines goes through `LineReader.peek`,
+  which records lookahead; reading `lines` directly past what was peeked breaks it.
+  Second, a top-level parse loop depends only on the current line and what follows, except
+  the start-of-document state (front matter, org's first-content drawer), which
+  `resuming: true` skips. Third, normalization state crosses nodes only through what
+  `Normalizer+Segments` knows (`carriesState`, `isHeader`); new cross-node state must be
+  added there. Segment positions are relative to `PresentationSegment.base` and shift on
+  read; never store absolute positions in a segment after analysis
 - **Live workspace and host contract** (implemented in v0.14.0, see Milestone 7 in
   `Docs/squid_software_design.md`): `SquidHost`'s `LiveWorkspace` is the only place that
   joins `Workspace` and `EditingSession`. Edits go through its `perform`/`apply` so they
@@ -413,8 +425,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 233 files and `Tests/` 90 as of v0.14.0, after Phase J added
-  the live workspace types and their suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 246 files and `Tests/` 94 as of v0.15.0, after Phase K added
+  incremental analysis and its tests). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -453,7 +465,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.14.0 (233 source files, 3125 regions, 7400 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.15.0 (246 source files, 3370 regions, 7976 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

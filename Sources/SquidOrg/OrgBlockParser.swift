@@ -12,49 +12,58 @@ struct OrgBlockParser {
     let configuration: OrgParserConfiguration
 
     func parse(_ source: String) -> [OrgNode] {
-        var reader = LineReader(source)
-        var nodes: [OrgNode] = []
-        var seenContent = false
+        return self.groups(source).flatMap(\.nodes)
+    }
+
+    /// The top-level nodes of `source` in groups, with each group's lookahead: one node per
+    /// group, except a run of keyword lines, which is one group. `source` starts at
+    /// `location`; with `resuming`, it continues a document after its first non-blank line,
+    /// so no file-level property drawer is read.
+    func groups(_ source: String, startingAt location: SourceLocation = .start, resuming: Bool = false) -> [NodeGroup<OrgNode>] {
+        var reader = LineReader(source, startingAt: location)
+        var groups: [NodeGroup<OrgNode>] = []
+        var seenContent = resuming
 
         while let line = reader.peek() {
+            reader.markFurthest()
             if line.isBlank == true {
-                nodes.append(.blank(Self.consumeBlank(line, &reader)))
+                groups.append(NodeGroup(nodes: [.blank(Self.consumeBlank(line, &reader))], reader: reader))
                 continue
             }
             // A file-level property drawer counts only as the first non-blank lines of the file.
             if seenContent == false {
                 seenContent = true
                 if let drawer = Self.parsePropertyDrawer(&reader) {
-                    nodes.append(.propertyDrawer(drawer))
+                    groups.append(NodeGroup(nodes: [.propertyDrawer(drawer)], reader: reader))
                     continue
                 }
             }
-            if let heading = Self.parseHeading(line, configuration: self.configuration) {
-                reader.advance()
-                nodes.append(.heading(Self.attachPlanningAndDrawer(to: heading, &reader)))
-                continue
-            }
-            if Self.isSourceBlockStart(line) == true {
-                nodes.append(.sourceBlock(Self.parseSourceBlock(line, &reader)))
-                continue
-            }
-            if let marker = Self.listMarker(line) {
-                nodes.append(.list(Self.parseList(line, marker, &reader)))
-                continue
-            }
-            if Self.parseKeyword(line) != nil {
-                nodes.append(contentsOf: Self.parseKeywordRun(&reader, configuration: self.configuration))
-                continue
-            }
-            if Self.isOutOfScopeBlockStarter(line) == true {
-                reader.advance()
-                nodes.append(.unknown(OrgUnknownLines(text: String(line.text), span: line.span, fullSpan: line.fullSpan)))
-                continue
-            }
-            nodes.append(.paragraph(Self.consumeParagraph(line, &reader, configuration: self.configuration)))
+            groups.append(NodeGroup(nodes: self.nodes(at: line, &reader), reader: reader))
         }
 
-        return nodes
+        return groups
+    }
+
+    /// The top-level nodes starting at `line`, the reader's current line, which isn't blank.
+    private func nodes(at line: SourceLine, _ reader: inout LineReader) -> [OrgNode] {
+        if let heading = Self.parseHeading(line, configuration: self.configuration) {
+            reader.advance()
+            return [.heading(Self.attachPlanningAndDrawer(to: heading, &reader))]
+        }
+        if Self.isSourceBlockStart(line) == true {
+            return [.sourceBlock(Self.parseSourceBlock(line, &reader))]
+        }
+        if let marker = Self.listMarker(line) {
+            return [.list(Self.parseList(line, marker, &reader))]
+        }
+        if Self.parseKeyword(line) != nil {
+            return Self.parseKeywordRun(&reader, configuration: self.configuration)
+        }
+        if Self.isOutOfScopeBlockStarter(line) == true {
+            reader.advance()
+            return [.unknown(OrgUnknownLines(text: String(line.text), span: line.span, fullSpan: line.fullSpan))]
+        }
+        return [.paragraph(Self.consumeParagraph(line, &reader, configuration: self.configuration))]
     }
 
     // MARK: - Blank lines

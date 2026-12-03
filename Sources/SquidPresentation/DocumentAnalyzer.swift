@@ -37,23 +37,37 @@ public struct DocumentAnalyzer: Sendable {
     /// written. An unknown format is shown verbatim as one raw block.
     public func analyze(_ document: SourceDocument) -> PresentationSnapshot {
         let source = document.text.string
-        let result: NormalizationResult
+        let segments: [NormalizedSegment]
         switch document.identity.format {
             case .org:
-                result = Normalizer().normalize(org: OrgParser().syntaxTree(source))
+                segments = Normalizer().segments(org: source)
             case .markdown:
-                result = Normalizer().normalize(markdown: MarkdownParser().syntaxTree(source))
+                segments = Normalizer().segments(markdown: source)
             case .text:
-                result = Normalizer().normalize(text: source)
+                segments = [Self.whole(source, Normalizer().normalize(text: source))]
             case .code:
                 let language = document.identity.language.map { self.languages.language(id: $0) ?? CodeLanguage(id: $0) }
-                result = Normalizer().normalize(code: source, language: language)
+                segments = [Self.whole(source, Normalizer().normalize(code: source, language: language))]
             case .unknown:
-                result = Self.verbatim(source, format: document.identity.format)
+                segments = [Self.whole(source, Self.verbatim(source, format: document.identity.format))]
         }
         return PresentationSnapshot(
-            document: document.identity.uri, revision: document.revision, content: result.document, origins: result.origins, diagnostics: result.diagnostics,
-            theme: self.theme, transclusions: self.transclusions)
+            document: document.identity.uri, revision: document.revision, segments: segments.map(self.presentationSegment), startLine: 1, isSegmented: true,
+            derivation: nil)
+    }
+
+    /// Styles and flattens a normalized segment with this analyzer's theme and transclusions.
+    func presentationSegment(_ segment: NormalizedSegment) -> PresentationSegment {
+        return PresentationSegment(segment, theme: self.theme, transclusions: self.transclusions)
+    }
+
+    /// `result` as one segment covering all of `source`. It counts as a header segment, so
+    /// every edit analyzes the document again in full.
+    private static func whole(_ source: String, _ result: NormalizationResult) -> NormalizedSegment {
+        var scanner = SourceScanner(source)
+        scanner.advanceToEnd()
+        return NormalizedSegment(
+            start: .start, end: scanner.location, dependencyEnd: nil, carriesState: false, hasContent: true, isHeader: true, result: result)
     }
 
     /// `source` as one raw block, mapped byte for byte.

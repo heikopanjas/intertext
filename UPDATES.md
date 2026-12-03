@@ -4,6 +4,33 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.15.0, 21:52 CET, phase k incremental analysis and delivery gates)
+
+- implemented phase k of `Docs/implementation_plan.md` (milestone 8): the benchmark times
+  parse, normalize, style, and flatten separately, plus a deterministic typing trace and
+  presentation position mapping on documented hardware (apple m3 max, release build)
+- measured full analysis of 1 mib at 325 ms (parse 171, normalize 103, style 10, flatten
+  46), so no faster full pass could meet the 16 ms target
+- decided with the maintainer: segmented incremental analysis; rationale: it meets the
+  target without changing languages or storage, and full analysis stays the baseline every
+  update must equal
+- parsers record each top-level group's lookahead through `LineReader`, and restart at any
+  group boundary after the document's first content; the normalizer joins groups into
+  segments that share no state and normalizes each on its own
+- `PresentationSnapshot` stores segments with relative positions; `blockCount` and
+  `block(at:)` read single blocks, while `blocks`, `content`, and `diagnostics` are built
+  on each read; diagnostics now come segment by segment
+- new `DocumentAnalyzer.update(_:to:through:)` reparses from the first segment whose
+  lookahead reaches the change until the parse meets the old segments again, and falls
+  back to full analysis for header edits, the first segment, and non-org, non-markdown
+  formats; `PresentationTracker` takes the replaced blocks from the update
+- result: a typed character in the middle of 1 mib reaches an updated presentation in
+  1.12 ms median, 1.27 ms p95; segmented full analysis costs about 8% more (352 ms)
+- added a seeded property test against full analysis, a concurrency test, and
+  `Docs/api_review.md` with the api compatibility review and draft first-release notes
+- version bump: 0.14.0 to 0.15.0 (MINOR - new api, and snapshot storage changes allowed
+  before 1.0)
+
 ### 2026-12-03 (v0.14.0, 20:30 CET, phase j live workspace and host contract)
 
 - implemented phase j of `Docs/implementation_plan.md` (milestone 7): new `SquidHost`
