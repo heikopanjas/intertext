@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 11:24 CET (v0.5.0)
+**Last updated:** 2026-12-03 12:05 CET (v0.6.0)
 
 <!-- {preamble} -->
 
@@ -209,8 +209,12 @@ testing, and concurrency skills) live in `.claude/skills/`.
   nested transclusions up to a depth limit with cycle detection. The style engine picks
   the display mode unless the transclusion overrides it. Terminology: "transclusion" is
   this feature; "quote" means only the block quote construct (`Block.quote`)
-- **Planned style cascade** (decided 2026-12-03, see "Resolving overlapping rules" in
-  `Docs/squid_software_design.md`): rules set only the properties they name. Resolution
+- **Style cascade** (implemented in v0.6.0, see "Resolving overlapping rules" in
+  `Docs/squid_software_design.md`): `StyleRule` holds `TextStyleOverrides` and
+  `BlockStyleOverrides` (all optional); `Theme.resolve(_:)` yields complete `TextStyle` and
+  `BlockStyle` values in a `StyledDocument` that mirrors `Document` node for node, styles
+  only. `Theme` merges same-selector rules once at construction. Rules set only the
+  properties they name. Resolution
   goes defaults, `.document`, enclosing blocks outermost first, then enclosing inlines
   outermost first; the innermost setter wins, and among equal selectors the later rule
   wins. Text properties inherit; block properties don't
@@ -301,9 +305,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 88 files as of v0.4.0, up from 82 — the new list/list-item/
-  list-kind types for each format, one per file; `Tests/` 32, up from 30 — the two new list
-  round-trip property suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 94 files and `Tests/` 36 as of v0.6.0, after Phase A added
+  the style override, theme, and styled-tree types and their suites). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -342,8 +345,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.5.0 (88 source files, 894 regions, 2507 lines after the
-  v0.5.0 formatting pass), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.6.0 (94 source files, 957 regions, 2682 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate.

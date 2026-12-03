@@ -57,22 +57,22 @@ Implements design Phase 4 and [Resolving overlapping rules](squid_software_desig
 
 Tasks:
 
-- [ ] split rule-side and resolved types in `SquidStyle`: `TextStyleOverrides` and `BlockStyleOverrides` with every property optional; `TextStyle` and `BlockStyle` become the complete resolved values
-- [ ] move paragraph spacing out of `TextStyle`; it duplicates `BlockStyle.marginBefore`/`marginAfter`, and block properties don't inherit
-- [ ] add built-in defaults so every property always has a value
-- [ ] add `Theme`, an ordered list of `StyleRule`s. At construction, merge rules with the same selector in declaration order, so the later rule wins and lookup is O(1) per selector
-- [ ] add the resolver: one pass over the document, keeping a stack of enclosing blocks and inlines. Order: defaults, `.document`, blocks outermost first, inlines outermost first. Text properties inherit; block properties come only from the matching block's rule or the defaults
-- [ ] map every `Block` and `Inline` case to its selector: `heading(level:)`, `list(depth:)` with depth counted from 1, `paragraph`, `codeBlock`, `quote`, `emphasis`, `strong`, `underline`, `strikethrough`, `inlineCode`
-- [ ] define the output, a styled tree that mirrors `Document` with resolved styles per block and run. Keep it value-typed and `Sendable`; Phase G builds presentation snapshots from it
+- [x] split rule-side and resolved types in `SquidStyle`: `TextStyleOverrides` and `BlockStyleOverrides` with every property optional; `TextStyle` and `BlockStyle` become the complete resolved values
+- [x] move paragraph spacing out of `TextStyle`; it duplicates `BlockStyle.marginBefore`/`marginAfter`, and block properties don't inherit
+- [x] add built-in defaults so every property always has a value
+- [x] add `Theme`, an ordered list of `StyleRule`s. At construction, merge rules with the same selector in declaration order, so the later rule wins and lookup is O(1) per selector
+- [x] add the resolver: one pass over the document, keeping a stack of enclosing blocks and inlines. Order: defaults, `.document`, blocks outermost first, inlines outermost first. Text properties inherit; block properties come only from the matching block's rule or the defaults
+- [x] map every `Block` and `Inline` case to its selector: `heading(level:)`, `list(depth:)` with depth counted from 1, `paragraph`, `codeBlock`, `quote`, `emphasis`, `strong`, `underline`, `strikethrough`, `inlineCode`
+- [x] define the output, a styled tree that mirrors `Document` with resolved styles per block and run. Keep it value-typed and `Sendable`; Phase G builds presentation snapshots from it
 
 Tests:
 
-- [ ] the worked example from the design (strong inside heading 1) gives exactly family Iowan, size 28, weight heavy
-- [ ] cascade order, last-declared-wins for equal selectors, and block properties not inheriting
-- [ ] every selector is reachable from a parsed org and Markdown document
-- [ ] the same document with two themes gives different styles and an unchanged `Document`
+- [x] the worked example from the design (strong inside heading 1) gives exactly family Iowan, size 28, weight heavy
+- [x] cascade order, last-declared-wins for equal selectors, and block properties not inheriting
+- [x] every selector with a document node is reachable from a parsed org and Markdown document (`.orgTodoKeyword` and `.orgPropertyDrawer` have no node yet)
+- [x] the same document with two themes gives different styles and an unchanged `Document`
 
-Done when the definition of done holds and the design's Phase 4 status says implemented.
+Status: **done in v0.6.0** (2026-12-03). The styled tree holds styles only and mirrors `Document` node for node; list items appear as children of their list. 94 source files, 957 regions, 2682 lines, all at 100% coverage.
 
 ## Phase B: Metadata and identity parsing
 

@@ -477,7 +477,7 @@ strong:      weight heavy
 result:      family Iowan (document), size 28 (heading), weight heavy (strong)
 ```
 
-The current `TextStyle` makes every property required, and it carries the paragraph spacing values, which count as block properties here. Phase 4 splits it into rule-side overrides and the resolved style.
+Rules use `TextStyleOverrides` and `BlockStyleOverrides`, where every property is optional; resolution produces the complete `TextStyle` and `BlockStyle`. Paragraph spacing is a block property and lives in `BlockStyle`'s margins. `Theme` merges rules with the same selector once, at construction, so resolution needs one lookup per element.
 
 The core principle:
 
@@ -1017,7 +1017,7 @@ Status: done for every construct the parsers handle. Source spans survive on blo
 
 ### Phase 4: Style engine
 
-Status: data types only (`StyleSelector`, `TextStyle`, `BlockStyle`, `StyleRule`). Style resolution is not implemented. Next on the engine track.
+Status: implemented in v0.6.0. `Theme.resolve(_:)` produces a `StyledDocument` that mirrors the `Document` node for node and holds styles only; callers walk both trees together. `.orgTodoKeyword` and `.orgPropertyDrawer` have no document node yet, so no rule can match them.
 
 - style selectors
 - text styles
@@ -1236,7 +1236,7 @@ Known limitations, accepted for now:
 - **Tables and block quotes** can't be fragments until their parsers exist.
 - **Plain text, and code in languages without a known comment syntax,** have no stable ID; only path links reach them.
 - **Typography can't be verified inside Squid.** Squid has no frontend, so its precise-typography goal covers only the resolved style values. Whether they produce the intended layout shows only in the first editor built on Squid, outside this repository.
-- **Code lags the design.** `LinkTarget.path`, `ReferenceTarget`, `QuotedReference`, `QuoteDisplayMode`, `EditorModel.quotedReferences`, the `DocumentID`-keyed `DocumentIndex`, and the all-required `TextStyle` still exist in `Sources/` under their old shape and names.
+- **Code lags the design.** `LinkTarget.path`, `ReferenceTarget`, `QuotedReference`, `QuoteDisplayMode`, `EditorModel.quotedReferences`, and the `DocumentID`-keyed `DocumentIndex` still exist in `Sources/` under their old shape and names.
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
 

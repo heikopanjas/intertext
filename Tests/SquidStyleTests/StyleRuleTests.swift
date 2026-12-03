@@ -5,18 +5,18 @@ import Testing
 struct StyleRuleTests {
 
     @Test
-    func defaultsToNilTextAndBlockStyle() {
+    func defaultsToEmptyOverrides() {
         let rule = StyleRule(selector: .document)
-        #expect(rule.textStyle == nil)
-        #expect(rule.blockStyle == nil)
+        #expect(rule.textStyle == TextStyleOverrides())
+        #expect(rule.blockStyle == BlockStyleOverrides())
     }
 
     @Test
     func explicitValuesAreRetained() {
-        let rule = StyleRule(selector: .heading(level: 2), textStyle: TextStyle(fontFamily: "Georgia", fontSize: 24), blockStyle: BlockStyle(marginBefore: 4))
+        let rule = StyleRule(selector: .heading(level: 2), textStyle: TextStyleOverrides(fontFamily: "Georgia"), blockStyle: BlockStyleOverrides(marginBefore: 4))
         #expect(rule.selector == .heading(level: 2))
-        #expect(rule.textStyle?.fontFamily == "Georgia")
-        #expect(rule.blockStyle?.marginBefore == 4)
+        #expect(rule.textStyle.fontFamily == "Georgia")
+        #expect(rule.blockStyle.marginBefore == 4)
     }
 
     @Test

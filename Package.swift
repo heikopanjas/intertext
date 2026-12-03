@@ -70,7 +70,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SquidStyleTests",
-            dependencies: ["SquidStyle"]
+            dependencies: ["SquidStyle", "SquidCore", "SquidNormalize", "SquidOrg", "SquidMarkdown"]
         ),
         .testTarget(
             name: "SquidIndexTests",

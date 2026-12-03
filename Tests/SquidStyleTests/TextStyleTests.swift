@@ -10,19 +10,21 @@ struct TextStyleTests {
         #expect(style.fontWeight == .regular)
         #expect(style.lineHeight == .multiple(1.0))
         #expect(style.tracking == 0.0)
-        #expect(style.paragraphSpacingBefore == 0.0)
-        #expect(style.paragraphSpacingAfter == 0.0)
     }
 
     @Test
     func explicitValuesAreRetained() {
-        let style = TextStyle(
-            fontFamily: "Georgia", fontSize: 16, fontWeight: .bold, lineHeight: .fixed(20),
-            tracking: 0.5, paragraphSpacingBefore: 4, paragraphSpacingAfter: 8
-        )
+        let style = TextStyle(fontFamily: "Georgia", fontSize: 16, fontWeight: .bold, lineHeight: .fixed(20), tracking: 0.5)
+        #expect(style.fontFamily == "Georgia")
+        #expect(style.fontSize == 16)
         #expect(style.fontWeight == .bold)
         #expect(style.lineHeight == .fixed(20))
         #expect(style.tracking == 0.5)
+    }
+
+    @Test
+    func builtInDefaultIsComplete() {
+        #expect(TextStyle.builtInDefault == TextStyle(fontFamily: "System", fontSize: 16))
     }
 
     @Test

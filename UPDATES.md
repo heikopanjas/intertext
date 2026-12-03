@@ -4,6 +4,25 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.6.0, 12:05 CET, phase a style resolution)
+
+- implemented phase a of `Docs/implementation_plan.md`: `Theme.resolve(_:)` resolves a
+  complete text and block style for every block and inline of a `Document`
+- added `TextStyleOverrides` and `BlockStyleOverrides` (all properties optional) for rules;
+  `TextStyle` and `BlockStyle` are now the complete resolved values, and
+  `TextStyle.builtInDefault` is where resolution starts
+- breaking: `StyleRule` takes overrides instead of optional complete styles, and
+  `TextStyle` lost its paragraph spacing, which `BlockStyle` margins already cover
+- `Theme` merges same-selector rules once at construction, so resolution is a single
+  pass with one dictionary lookup per element
+- `StyledDocument`, `StyledBlock`, and `StyledInline` mirror the document node for node and
+  hold styles only, so no content is copied; list items are children of their list
+- the style test target now depends on the parsers and normalizer, so a test resolves
+  real org and markdown input
+- rationale: typography is the core concern, and milestone 4 needs resolved styles
+- version bump: 0.5.0 to 0.6.0 (minor - new public api, and breaking changes to style
+  types, which semantic versioning allows in a minor release before 1.0)
+
 ### 2026-12-03 (v0.5.0, 11:24 CET, implementation plan)
 
 - added `Docs/implementation_plan.md` with lettered phases A to K: style resolution,

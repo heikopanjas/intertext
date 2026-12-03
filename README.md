@@ -13,8 +13,8 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.5.0). The parsing and normalization layers work; style
-> resolution, indexing, references, and editing are modeled but not implemented. Public APIs
+> **Status:** early development (v0.6.0). Parsing, normalization, and style resolution work;
+> indexing, references, and editing are modeled but not implemented. Public APIs
 > may change between minor versions until 1.0.
 
 ## Features
@@ -32,6 +32,10 @@ the parser, decide its font, size, weight, and spacing.
   - code blocks (org `#+BEGIN_SRC`, Markdown fenced)
   - nested ordered and unordered lists
   - nested emphasis, strong, and inline code; org underline, strikethrough, and verbatim
+- **Style resolution.** A `Theme` of user rules resolves a complete, platform-neutral text
+  and block style for every block and inline. Rules set only the properties they name;
+  text properties inherit, the innermost rule wins, and frontends map the resolved values
+  onto their own text stack.
 - **Safe fallback.** Constructs that are not yet supported are kept as raw blocks instead of
   being misread as paragraph text.
 - **Fully tested.** 100% line and region coverage across all source targets.
@@ -40,7 +44,6 @@ the parser, decide its font, size, weight, and spacing.
 
 - remaining org-mode and Markdown constructs (property drawers, metadata, tables, block
   quotes, images, front matter, and more)
-- a style engine that resolves user rules into presentation styles
 - a document index with backlinks and broken-link detection
 - referenceable fragments and transclusion across documents
 - verbatim general text and source code, with optional analysis through language servers
@@ -87,8 +90,23 @@ for block in result.document.blocks {
     print(block)
 }
 
-let markdown = try MarkdownParser().parse("# Notes\n\nSome *emphasized* text.\n")
+let markdown = try MarkdownParser().parse("# Notes\n\nSome **strong** text.\n")
 let document = Normalizer().normalize(markdown: markdown).document
+```
+
+Resolve styles with a theme. The styled tree mirrors the document node for node:
+
+```swift
+import SquidStyle
+
+let theme = Theme(rules: [
+    StyleRule(selector: .document, textStyle: TextStyleOverrides(fontFamily: "Iowan", fontSize: 15)),
+    StyleRule(selector: .heading(level: 1), textStyle: TextStyleOverrides(fontSize: 28, fontWeight: .bold)),
+    StyleRule(selector: .strong, textStyle: TextStyleOverrides(fontWeight: .heavy))
+])
+let styled = theme.resolve(document)
+print(styled.blocks[0].textStyle)  // Iowan, 28, bold
+print(styled.blocks[1].inlines[1].textStyle)  // Iowan, 15, heavy
 ```
 
 ## Modules
@@ -99,7 +117,7 @@ let document = Normalizer().normalize(markdown: markdown).document
 | `SquidOrg` | org-mode parser and syntax tree |
 | `SquidMarkdown` | Markdown parser and syntax tree |
 | `SquidNormalize` | Converts both syntax trees into the semantic model |
-| `SquidStyle` | Style rules, selectors, and text/block styles (data model) |
+| `SquidStyle` | Style rules, themes, and cascade resolution into complete text and block styles |
 | `SquidIndex` | Document identity, summaries, and links (data model) |
 | `SquidReferences` | Fragment IDs and transclusion references (data model) |
 | `SquidEditor` | Editor model combining document, styles, index, and references (data model) |
