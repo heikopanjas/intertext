@@ -22,11 +22,18 @@ public struct Normalizer: Sendable {
         let header = self.orgDocumentHeader(syntaxTree.nodes)
         var diagnostics = syntaxTree.diagnostics + header.diagnostics
         var blocks: [Block] = []
+        // Attached affiliated keywords sit directly above their element, so a pending
+        // `#+NAME:` always belongs to the next block produced.
+        var pendingName: String?
         for node in syntaxTree.nodes {
+            if let name = Self.attachedName(node) {
+                pendingName = name
+            }
             guard let (block, nodeDiagnostics) = self.normalizeOrgNode(node) else {
                 continue
             }
-            blocks.append(block)
+            blocks.append(self.named(block, pendingName))
+            pendingName = nil
             diagnostics.append(contentsOf: nodeDiagnostics)
         }
         return NormalizationResult(document: Document(id: header.id, metadata: header.metadata, blocks: blocks), diagnostics: diagnostics)

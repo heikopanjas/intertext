@@ -18,7 +18,8 @@ let package = Package(
                 "SquidStyle",
                 "SquidIndex",
                 "SquidReferences",
-                "SquidEditor"
+                "SquidEditor",
+                "SquidWorkspace"
             ]
         )
     ],
@@ -52,6 +53,10 @@ let package = Package(
             name: "SquidEditor",
             dependencies: ["SquidCore", "SquidStyle", "SquidIndex", "SquidReferences"]
         ),
+        .target(
+            name: "SquidWorkspace",
+            dependencies: ["SquidCore", "SquidOrg", "SquidMarkdown", "SquidNormalize", "SquidIndex"]
+        ),
         .testTarget(
             name: "SquidCoreTests",
             dependencies: ["SquidCore"]
@@ -74,7 +79,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SquidIndexTests",
-            dependencies: ["SquidIndex", "SquidCore"]
+            dependencies: ["SquidIndex", "SquidCore", "SquidNormalize", "SquidOrg", "SquidMarkdown"]
         ),
         .testTarget(
             name: "SquidReferencesTests",
@@ -83,6 +88,10 @@ let package = Package(
         .testTarget(
             name: "SquidEditorTests",
             dependencies: ["SquidEditor", "SquidCore", "SquidStyle", "SquidIndex", "SquidReferences"]
+        ),
+        .testTarget(
+            name: "SquidWorkspaceTests",
+            dependencies: ["SquidWorkspace", "SquidCore", "SquidIndex"]
         )
     ],
     swiftLanguageModes: [.v6]

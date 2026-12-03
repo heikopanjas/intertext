@@ -15,6 +15,7 @@ extension Normalizer {
                         todoKeyword: heading.todoKeyword,
                         tags: heading.tags,
                         id: identity.id,
+                        customID: heading.propertyDrawer?.properties.last(where: { $0.name.uppercased() == "CUSTOM_ID" })?.value,
                         span: heading.span
                     ))
                 return (block, identity.diagnostics)
@@ -105,6 +106,31 @@ extension Normalizer {
         return (identity.id, Metadata(fields: fields), identity.diagnostics)
     }
 
+    /// `block` with `name` as its `#+NAME:` label, for the blocks that can carry one.
+    func named(_ block: Block, _ name: String?) -> Block {
+        switch block {
+            case .paragraph(var paragraph):
+                paragraph.name = name
+                return .paragraph(paragraph)
+            case .list(var list):
+                list.name = name
+                return .list(list)
+            case .codeBlock(var codeBlock):
+                codeBlock.name = name
+                return .codeBlock(codeBlock)
+            default:
+                return block
+        }
+    }
+
+    /// The `#+NAME:` value among keywords attached to the next element.
+    static func attachedName(_ node: OrgNode) -> String? {
+        guard case .keyword(let keyword) = node, keyword.isAttachedToNextElement == true, keyword.key.uppercased() == "NAME" else {
+            return nil
+        }
+        return keyword.value
+    }
+
     private static func isIDProperty(_ property: OrgProperty) -> Bool {
         return property.name.uppercased() == "ID"
     }
@@ -132,7 +158,9 @@ extension Normalizer {
                         destination: self.resolveURL(link.target),
                         rawDestination: link.target,
                         label: self.normalizeOrgInlines(link.label),
-                        span: link.span
+                        address: self.orgLinkAddress(link.target),
+                        span: link.span,
+                        destinationSpan: link.targetSpan
                     ))
 
             case .emphasis(let emphasis):

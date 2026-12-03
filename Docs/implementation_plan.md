@@ -41,9 +41,9 @@ Load `swift-coding-conventions` and `swift-testing-pro` before writing Swift, an
 
 The engine track emits edits (ID insertions, link creation, move plans) before Phase F delivers revisions and transactions. Until then:
 
-- [ ] add `SourceEdit` to `SquidCore`: a UTF-8 byte range plus replacement text, made against one exact source text
-- [ ] add `SourceEditGroup`: edits for several files that belong together, with each edit's reason. The group is informational until F makes it atomic
-- [ ] document that a caller must apply an edit to the exact text it was computed from, or recompute it
+- [x] add `SourceEdit` to `SquidCore`: a UTF-8 byte range plus replacement text, made against one exact source text (v0.8.0)
+- [x] edits for several files that belong together: `FileEdit`, `LinkUpdate`, and `MovePlan` in `SquidWorkspace` carry them with their reasons instead of a separate `SourceEditGroup`; informational until F makes them atomic
+- [x] document that a caller must apply an edit to the exact text it was computed from, or recompute it
 
 Phase F replaces this contract with revision-checked transactions and atomic change sets, keeping `SourceEdit` as the payload.
 
@@ -116,30 +116,32 @@ Implements design Phase 5: [Workspace roots](squid_software_design.md#workspace-
 
 Tasks, model:
 
-- [ ] add `FileKey`, `DocumentRef`, `LinkAddress`, `Anchor`, `AddressKey`, `LinkKind`, and `UnresolvedReason` to `SquidIndex`
-- [ ] reshape `LinkTarget` (drop `path`; add `section`, `anchor`, `fragment`; use `DocumentRef`) and `DocumentLink` (`FileKey` source, address, required spans)
-- [ ] move `HeadingID` and `FragmentID` from `SquidReferences` to `SquidIndex`; delete `ReferenceTarget`
-- [ ] add `Link.destinationSpan` in `SquidCore`, filled by `Normalizer` from the syntax trees
+- [x] add `FileKey`, `DocumentRef`, `AddressKey`, `LinkKind`, and `UnresolvedReason` to `SquidIndex`; `LinkAddress` and `Anchor` went to `SquidCore` instead, because the `Normalizer` produces them (decided 2026-12-03)
+- [x] reshape `LinkTarget` (drop `path`; add `section`, `anchor`, `fragment`; use `DocumentRef`) and `DocumentLink` (`FileKey` source, address, required spans)
+- [x] move `HeadingID` and `FragmentID` from `SquidReferences` to `SquidIndex`; delete `ReferenceTarget`
+- [x] add `Link.destinationSpan` in `SquidCore`, filled by `Normalizer` from the syntax trees
 
 Tasks, resolution:
 
-- [ ] write the slug algorithm into the design (Unicode, punctuation, emoji, duplicate suffixes `-1`, `-2`), then implement it. This closes a Known Open Issue
-- [ ] address parsing per format: org typed links (`file:`, `id:`), untyped links (a path only with `/`, `./`, or `../`), and search options (`::*Title`, `::#id`, `::name`); Markdown percent-decoding, `#anchor`, and `id:`. Check for `id:` and `file:` before URL detection
-- [ ] path resolution within the linking document's root: relative paths, leading `/`, `outsideRoot`, no extension guessing
-- [ ] anchor resolution: first match in document order; records the anchor kind and the matched node's span
+- [x] write the slug algorithm into the design (Unicode, punctuation, emoji, duplicate suffixes `-1`, `-2`), then implement it. This closes a Known Open Issue
+- [x] address parsing per format, in the `Normalizer`: org typed links (`file:`, `id:`), untyped links (a path only with `/`, `./`, or `../`), and search options (`::*Title`, `::#id`, `::name`); Markdown percent-decoding, `#anchor`, and `id:`. Check for `id:` and `file:` before URL detection. `Heading.customID` and the `name` of paragraphs, lists, and code blocks feed anchors
+- [x] path resolution within the linking document's root: relative paths, leading `/`, `outsideRoot`, no extension guessing
+- [x] anchor resolution: first match in document order; records the anchor kind and the matched node's span
 
 Tasks, index:
 
-- [ ] `DocumentIndex` with `files`, `filesByID`, `linksBySource`, `linksByTarget`, and `linksByAddress`
-- [ ] `update(file:document:)` and `remove(file:)`: replace the file's links, then re-resolve exactly the links whose address keys changed. Duplicate IDs resolve as `ambiguousID`, and removing a duplicate restores the links
-- [ ] emit an ID-insertion `SourceEdit` for a document without an ID, and none for an unusable one
-- [ ] `planMove(from:to:)`: path rewrites, the moved file's own relative links, `id:` conversions plus ID insertions where a path can't follow, a reason per edit, and each link's result if its edit is skipped
+- [x] `DocumentIndex` with `files`, `filesByID`, `linksBySource`, `linksByTarget`, and `linksByAddress`
+- [x] `update(file:document:)` and `remove(file:)`: replace the file's links, then re-resolve exactly the links whose address keys changed. Duplicate IDs resolve as `ambiguousID`, and removing a duplicate restores the links
+- [x] emit an ID-insertion `SourceEdit` for a document without an ID, and none for an unusable one; done by the new `SquidWorkspace` target, which owns all format-specific edits (decided 2026-12-03)
+- [x] `Workspace.planMove(from:to:)`: path rewrites, the moved file's own relative links, `id:` conversions where a path can't follow with their ID insertions collected per file, a reason per update, and each link's result if its edit is skipped. Anchored links across roots get `anchorCannotFollow` until D can insert heading IDs
 
 Tests:
 
-- [ ] resolution table tests for every link form in both formats
-- [ ] property test: any sequence of `update`/`remove` calls gives the same index as a full rebuild from the final files. This is the main guard for incremental correctness
-- [ ] duplicate-ID add and remove, cross-root moves, a declined rewrite resolving to a different file, and `outsideRoot`
+- [x] resolution table tests for every link form in both formats
+- [x] property test: any sequence of `update`/`remove` calls gives the same index as a full rebuild from the final files. This is the main guard for incremental correctness
+- [x] duplicate-ID add and remove, cross-root moves, a declined rewrite resolving to a different file, and `outsideRoot`
+
+Status: **done in v0.8.0** (2026-12-03). The interim `SourceEdit` contract landed in `SquidCore`; multi-file grouping lives in `MovePlan` and `FileEdit` in `SquidWorkspace` instead of a `SourceEditGroup`. 129 source files, 1665 regions, 4133 lines, all at 100% coverage.
 
 ## Phase D: Fragments and transclusion
 

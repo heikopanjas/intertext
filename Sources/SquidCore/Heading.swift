@@ -10,6 +10,8 @@ public struct Heading: Sendable, Equatable {
     /// The heading's stable ID from its source (org heading `:ID:` property, Markdown trailing
     /// `<!-- id: … -->` comment). `nil` when absent or unusable.
     public var id: String?
+    /// org's `CUSTOM_ID` property, a local anchor for `::#name` links. `nil` when absent.
+    public var customID: String?
     public var span: SourceSpan?
 
     public init(
@@ -18,6 +20,7 @@ public struct Heading: Sendable, Equatable {
         todoKeyword: String? = nil,
         tags: [String] = [],
         id: String? = nil,
+        customID: String? = nil,
         span: SourceSpan? = nil
     ) {
         self.level = level
@@ -25,6 +28,7 @@ public struct Heading: Sendable, Equatable {
         self.todoKeyword = todoKeyword
         self.tags = tags
         self.id = id
+        self.customID = customID
         self.span = span
     }
 }

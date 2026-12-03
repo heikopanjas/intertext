@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 13:10 CET (v0.7.0)
+**Last updated:** 2026-12-03 15:20 CET (v0.8.0)
 
 <!-- {preamble} -->
 
@@ -48,7 +48,7 @@ Windows, and transport findings are kept for when that postponed work resumes.
   `Docs/squid_software_design.md`
 - **Package Manager:** Swift Package Manager (`Package.swift`)
 - **Version:** tracked in `VERSION` at the repo root (see Semantic Versioning below)
-- **Testing:** swift-testing, one test target per source target (8 of each as of v0.2.0) — see
+- **Testing:** swift-testing, one test target per source target (9 of each as of v0.8.0) — see
   Testing below
 - **Version Control:** Git (initialized 2026-08-28); remote `origin` is
   `git@github.com:heikopanjas/squid.git`. `develop` is the default branch and receives all
@@ -166,8 +166,15 @@ testing, and concurrency skills) live in `.claude/skills/`.
   columns or silently round external ranges to character boundaries. Prevent stale analysis
   from replacing current annotations. Temporary symbol ranges do not provide persistent
   fragment identity; durable references require a separate reconciliation policy.
-- **Planned cross-document links** (design settled 2026-12-03, see "Cross-Document Links" in
-  `Docs/squid_software_design.md`): a document's identity is a stable ID stored in the file
+- **Cross-document links** (implemented in v0.8.0 except text/code identity, see
+  "Cross-Document Links" in `Docs/squid_software_design.md`). Layering: `Normalizer` parses
+  each format's link syntax into a format-neutral `LinkAddress` (in `SquidCore`, with
+  `Link.destinationSpan`); `SquidIndex` resolves addresses and never knows a format;
+  `SquidWorkspace` owns parsing files, ID-insertion edits, and move plans, the only code that
+  writes format-specific text. Keep that split: no org or Markdown syntax in `SquidIndex`.
+  The index must stay equal to a from-scratch rebuild after any update sequence, and
+  `IncrementalIndexTests` checks it; any new index state must keep that property and drop
+  empty map entries. Design rules: a document's identity is a stable ID stored in the file
   (org file-level `:PROPERTIES:` drawer `:ID:`, Markdown front matter `id`); paths are only
   a lookup key. Files are indexed by `FileKey` (root plus path), separately from their
   optional `DocumentID`, so duplicate or missing IDs never collapse entries. IDs are
@@ -184,7 +191,9 @@ testing, and concurrency skills) live in `.claude/skills/`.
   by address too, so an update re-resolves exactly the links whose address it changed.
   Rename/move returns a plan (path rewrites, `id:` conversions where a path can't follow,
   each with its reason and the post-move result if skipped); the caller picks what to
-  apply. Edits spanning two documents are one atomic change set. Headings share the document ID namespace (org
+  apply. Conversions' ID insertions are collected once per file in `MovePlan.idInsertions`
+  until Milestone 3 makes two-document edits one atomic change set. Anchored path links
+  can't follow a move across roots until Phase 6 can insert heading and fragment IDs. Headings share the document ID namespace (org
   heading `:PROPERTIES:` drawer; Markdown `<!-- id: … -->` at the end of the heading line,
   removed from the title into `Heading.id`). Heading IDs are assigned only when a caller
   asks Squid to create a link or transclusion to the heading. Text and code files carry
@@ -242,7 +251,14 @@ testing, and concurrency skills) live in `.claude/skills/`.
 - Follow the module boundaries in `Package.swift`: `SquidCore` has no dependencies; format
   parsers (`SquidOrg`, `SquidMarkdown`) depend only on `SquidCore`; `SquidNormalize`
   depends on both parsers plus `SquidCore`; `SquidStyle`/`SquidIndex` depend only on
-  `SquidCore`; `SquidReferences` depends on `SquidIndex`; `SquidEditor` sits on top
+  `SquidCore`; `SquidReferences` depends on `SquidIndex`; `SquidEditor` sits on top;
+  `SquidWorkspace` depends on the parsers, `SquidNormalize`, and `SquidIndex`
+- **Coverage-friendly code:** a dictionary `default:` argument, a `?? fallback`, or a
+  `guard … else` whose fallback can never run leaves an uncovered region and fails the
+  gate. Restructure instead (return an optional from a public query that can be empty,
+  use optional chaining for in-place updates, iterate a dictionary's pairs). A throw at
+  the end of a function after an `if` that returns through `try` isn't counted; use
+  `guard … else { throw }`
 - Implement org-mode and Markdown incrementally rather than full-format support up front.
   As of v0.2.0 (Phase 2), both `OrgParser`/`MarkdownParser` handle headings, paragraphs,
   inline links, and code blocks (`#+BEGIN_SRC`/fenced), plus a table-driven recognizer that
@@ -317,8 +333,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 104 files and `Tests/` 41 as of v0.7.0, after Phase B added
-  the keyword, drawer, planning, front matter, and ID comment types and their suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 129 files and `Tests/` 48 as of v0.8.0, after Phase C added
+  the index, link model, and `SquidWorkspace` types and their suites). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -348,7 +364,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
 
 - Unit tests: `Tests/<TargetName>Tests/`, one test target per source target — `SquidCoreTests`,
   `SquidOrgTests`, `SquidMarkdownTests`, `SquidNormalizeTests`, `SquidStyleTests`,
-  `SquidIndexTests`, `SquidReferencesTests`, `SquidEditorTests` — each declared in
+  `SquidIndexTests`, `SquidReferencesTests`, `SquidEditorTests`, `SquidWorkspaceTests` — each declared in
   `Package.swift` and mirroring its source target's dependencies
 - Testing framework: **swift-testing** (`@Test`/`#expect`, parameterized with `@Test(arguments:)`)
   for all new tests, going forward. The original two cases in `Tests/SquidCoreTests/DocumentTests.swift`
@@ -357,7 +373,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.7.0 (104 source files, 1233 regions, 3264 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.8.0 (129 source files, 1665 regions, 4133 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate.

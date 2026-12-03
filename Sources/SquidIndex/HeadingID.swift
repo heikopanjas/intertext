@@ -1,4 +1,4 @@
-/// A stable heading identity inside a document.
+/// A heading's stable in-file ID. Headings reached only by anchor have none.
 public struct HeadingID: Sendable, Hashable {
     public let rawValue: String
 

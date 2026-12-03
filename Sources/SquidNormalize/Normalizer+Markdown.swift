@@ -122,7 +122,9 @@ extension Normalizer {
                         rawDestination: link.destination,
                         label: self.normalizeMarkdownInlines(link.label),
                         title: link.title,
-                        span: link.span
+                        address: self.markdownLinkAddress(link.destination),
+                        span: link.span,
+                        destinationSpan: link.destinationSpan
                     ))
 
             case .emphasis(let emphasis):

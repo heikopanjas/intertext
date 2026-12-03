@@ -4,6 +4,32 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.8.0, 15:20 CET, phase c index and link resolution)
+
+- implemented phase c of `Docs/implementation_plan.md`: an incrementally updated index that
+  resolves every link form, plus id-insertion edits and move plans
+- decided with the maintainer: a new `SquidWorkspace` target (parsers, normalizer, index)
+  owns parsing files and all format-specific edits, so `SquidIndex` stays format-free; the
+  `Normalizer` parses link syntax into `LinkAddress` and `Anchor`, which moved to
+  `SquidCore` together with `Link.destinationSpan` and the interim `SourceEdit`
+- normalization now also sets `Heading.customID` and the `#+NAME:` label of paragraphs,
+  lists, and code blocks, so org anchors resolve
+- breaking: `SquidIndex` rewritten around `FileKey`; `LinkTarget` gained section, anchor,
+  and fragment cases and lost `path`; `unresolved` carries only a reason, with new
+  `invalidURL`; `ReferenceTarget` deleted; `HeadingID` and `FragmentID` moved to
+  `SquidIndex`; `DocumentLink` and `DocumentSummary` reshaped
+- the index keeps links by source, by target file, and by the name they depend on, so an
+  update re-resolves exactly the affected links; a seeded property test runs 200 random
+  update and removal sequences against full rebuilds
+- wrote the github slug rule into the design (`HeadingSlug`), closing that known issue
+- move plans collect conversions' id insertions once per file instead of per link, so two
+  conversions never insert the same id twice; anchored links can't follow a move across
+  roots until phase d can insert heading ids
+- dropped the planned `WorkspaceRoot` location: roots are names, and the caller maps keys
+  to files
+- version bump: 0.7.0 to 0.8.0 (minor - new targets and api, and breaking index changes,
+  allowed in a minor release before 1.0)
+
 ### 2026-12-03 (v0.7.0, 13:10 CET, phase b metadata and identity parsing)
 
 - implemented phase b of `Docs/implementation_plan.md`: both parsers read every metadata

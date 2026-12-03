@@ -116,6 +116,7 @@ Squid/
       DocumentIndex.swift
       DocumentLink.swift
       LinkTarget.swift
+      FileKey.swift
       HeadingID.swift
       FragmentID.swift
 
@@ -124,7 +125,13 @@ Squid/
 
     SquidEditor/
       EditorModel.swift
+
+    SquidWorkspace/
+      Workspace.swift
+      MovePlan.swift
 ```
+
+`SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions and move plans.
 
 This keeps parsing, semantics, typography, indexing, references, and editor behavior separate.
 
@@ -528,7 +535,7 @@ This enables:
 - detecting broken links
 - renaming or moving documents safely
 
-Everything in this section is planned. The current `SquidIndex` types are plain data, and nothing yet turns a parsed `Link` into a `DocumentLink`. The model below replaces the current `LinkTarget` and `SquidReferences/ReferenceTarget.swift` when it is implemented.
+Implemented in v0.8.0, except where a section says otherwise. `Normalizer` parses each format's link syntax into a format-neutral `LinkAddress`; `SquidIndex` resolves addresses without knowing either format; `SquidWorkspace` generates the edits that need format knowledge.
 
 ### Document identity
 
@@ -593,16 +600,7 @@ Both carriers are parsed as of v0.7.0, and `Normalizer` fills `Heading.id`. An o
 
 ### Workspace roots
 
-The caller supplies one or more named roots:
-
-```swift
-public struct WorkspaceRoot: Sendable, Hashable {
-    public var name: String
-    public var location: URL
-}
-```
-
-The index identifies each file by a `FileKey`: its root name plus its root-relative path. A file's `DocumentID`, if it has a usable one, is separate and has no root component. Keeping the two apart lets the index hold two files that claim the same ID, and files that have no ID at all.
+A root is a name the caller chooses, such as `notes`. Squid never sees where a root lives on disk; the caller maps each `FileKey` to a file. The index identifies each file by a `FileKey`: its root name plus its root-relative path. A file's `DocumentID`, if it has a usable one, is separate and has no root component. Keeping the two apart lets the index hold two files that claim the same ID, and files that have no ID at all.
 
 ```swift
 public struct FileKey: Sendable, Hashable {
@@ -641,7 +639,7 @@ An org link without a type counts as a path only when it starts with `/`, `./`, 
 
 Anchors select a heading or a named block inside the target document:
 
-- Markdown `design.md#typography` matches a heading's GitHub-style slug; as on GitHub, later headings with the same slug get `-1`, `-2`, and so on, in document order
+- Markdown `design.md#typography` matches a heading's GitHub-style slug: the heading's plain text, lowercased, keeping only Unicode letters, marks, numbers, spaces, `-`, and `_`, with each space replaced by `-`. Punctuation and emoji are dropped. A heading whose slug is already taken gets `-1`, `-2`, and so on, skipping suffixed slugs that another heading already has, in document order, as on GitHub (`HeadingSlug`)
 - org `[[file:design.org::*Typography]]` matches a heading title exactly
 - org `[[file:design.org::#typography]]` matches a heading's `CUSTOM_ID` property
 - org `[[file:design.org::style-rules]]` matches a block's `#+NAME:` keyword
@@ -666,15 +664,20 @@ public struct DocumentLink: Sendable, Equatable {
     public var source: FileKey
     /// How the link was written, kept so rename and move can rewrite it.
     public var address: LinkAddress
+    /// The destination exactly as written; a rewrite keeps its prefix and anchor.
+    public var rawDestination: String
     public var target: LinkTarget
     public var kind: LinkKind
     public var label: String?
     /// The whole link.
-    public var span: SourceSpan
+    public var span: SourceSpan?
     /// Only the destination bytes, which a rewrite replaces.
     public var destinationSpan: SourceSpan
+    /// The matched heading or block, for `.section` and `.anchor` targets.
+    public var targetSpan: SourceSpan?
 }
 
+/// In SquidCore, set on `Link.address` by the Normalizer.
 public enum LinkAddress: Sendable, Hashable {
     case path(String, anchor: Anchor?)
     case id(String)
@@ -702,7 +705,7 @@ public enum LinkTarget: Sendable, Equatable {
     case anchor(DocumentRef, Anchor)
     case fragment(DocumentRef, FragmentID)
     case url(URL)
-    case unresolved(raw: String, reason: UnresolvedReason)
+    case unresolved(UnresolvedReason)
 }
 
 public enum UnresolvedReason: Sendable, Equatable {
@@ -710,28 +713,35 @@ public enum UnresolvedReason: Sendable, Equatable {
     case ambiguousID
     case anchorNotFound
     case outsideRoot
+    /// A URL address that Foundation can't parse.
+    case invalidURL
 }
 ```
 
-Links and transclusions share this one target type. It lives in `SquidIndex`, and `HeadingID` and `FragmentID` move there from `SquidReferences`. `ReferenceTarget` goes away; `Transclusion` uses `LinkTarget`. The current `path` case goes away too, since a path either resolves to a document or ends up unresolved. `FragmentID` stays reserved for regions that aren't headings, such as paragraphs, list items, and code ranges. This breaks the public API, which is acceptable before 1.0 and needs a MINOR version bump.
+`LinkAddress` and `Anchor` live in `SquidCore`, because the `Normalizer` produces them along with `Link.destinationSpan`. Only links with both are indexed; hand-built links without them can't be resolved or rewritten. An unresolved target carries only its reason; the link keeps its address and raw destination.
+
+Links and transclusions share this one target type. It lives in `SquidIndex`, and `HeadingID` and `FragmentID` move there from `SquidReferences`. `ReferenceTarget` goes away; `Transclusion` uses `LinkTarget`. The current `path` case goes away too, since a path either resolves to a document or ends up unresolved. `FragmentID` stays reserved for regions that aren't headings, such as paragraphs, list items, and code ranges. This broke the public API, which is acceptable before 1.0; it shipped as a MINOR version bump in v0.8.0.
 
 ### Document index
 
 ```swift
-public struct DocumentIndex: Sendable {
-    public var files: [FileKey: DocumentSummary]
-    /// Every file that claims an ID; more than one means `ambiguousID`.
-    public var filesByID: [DocumentID: [FileKey]]
-    public var linksBySource: [FileKey: [DocumentLink]]
-    public var linksByTarget: [FileKey: [DocumentLink]]
-    /// Every link, keyed by the name it uses: a root plus path, or a raw ID.
-    public var linksByAddress: [AddressKey: [DocumentLink]]
+public struct DocumentIndex: Sendable, Equatable {
+    public mutating func update(file: FileKey, document: Document)
+    public mutating func remove(file: FileKey)
+    public func resolve(_ address: LinkAddress, from source: FileKey) -> (target: LinkTarget, span: SourceSpan?)
+    public func links(from file: FileKey) -> [DocumentLink]
+    public func backlinks(to file: FileKey) -> [DocumentLink]
+    public var brokenLinks: [DocumentLink]
+    public func files(claimingID id: String) -> [FileKey]
+    public func diagnostics(for file: FileKey) -> [Diagnostic]
 }
 ```
 
-The index updates one document at a time. An update replaces that document's outgoing links, then re-resolves every link whose address key the update changed: the document's own path, and any document, heading, or fragment ID it gained or lost. `linksByAddress` finds those links directly, whether they were resolved or broken before. So an update costs time proportional to the document's own links plus the links that address what changed, not to the workspace. Adding a duplicate ID, for example, turns the resolved links to that ID into `ambiguousID`, and removing it restores them. A full rebuild runs the same update for every document.
+Internally it keeps every claim on each ID (a claim count above one means `ambiguousID`), and every link three ways: by source file, by its resolved target's file, and by the name it depends on (`AddressKey`: a resolved file or a raw ID).
 
-`linksByTarget` holds resolved links keyed by the target's file, so backlinks are a single lookup. Backlinks to a heading are the links that carry its `HeadingID`, plus `.anchor` links that currently match it. The broken-link report is every link whose target is `.unresolved`.
+The index updates one document at a time. An update replaces that document's outgoing links, then re-resolves every link whose address key the update changed: the document's own path, and any document, heading, or fragment ID it gained or lost. `linksByAddress` finds those links directly, whether they were resolved or broken before. So an update costs time proportional to the document's own links plus the links that address what changed, not to the workspace. Adding a duplicate ID, for example, turns the resolved links to that ID into `ambiguousID`, and removing it restores them. A full rebuild runs the same update for every document. A property test checks that any sequence of updates and removals equals a full rebuild over the final files. Duplicate claims produce a warning in `diagnostics(for:)`.
+
+Backlinks are a single lookup by the target's file. Backlinks to a heading are the links that carry its `HeadingID`, plus `.anchor` links that currently match it. The broken-link report is every link whose target is `.unresolved`.
 
 ### Rename and move
 
@@ -741,7 +751,9 @@ A rename or move changes a document's path, not its ID, so `id:` links keep work
 - rewrites of the moved document's own relative links, since it now resolves them against a different directory
 - for links a path can't express after the move, such as a move into another root: a conversion to an `id:` link, plus an ID insertion if the moved document or the linked heading or fragment has no ID yet
 
-Every edit is labeled with its reason. Edits that span documents, such as a conversion plus an ID insertion, form one atomic change (see Milestone 3). For each affected link, the plan also states what it would resolve to if its edit is not applied. A declined link is not marked specially. After the move, the index re-resolves it normally, so it may become unresolved or resolve to a different file with the same relative path. The plan makes that visible in advance.
+Every update is labeled with its reason (`rewritePath`, `convertToID`, `anchorCannotFollow`, `noUsableID`). The ID insertions that conversions rely on are collected once per file in `MovePlan.idInsertions`, so applying several conversions never inserts the same ID twice; a conversion's insertion must be applied with or before it. Milestone 3's atomic change sets will group them. For each affected link, the plan also states what it would resolve to if its edit is not applied.
+
+As of v0.8.0, a path link with an anchor can't follow a move across roots: an `id:` link to the document would lose the anchor, and inserting a heading or fragment ID arrives with Phase 6. Such links get `anchorCannotFollow` and no edit. A declined link is not marked specially. After the move, the index re-resolves it normally, so it may become unresolved or resolve to a different file with the same relative path. The plan makes that visible in advance.
 
 General text and source files participate in indexing through the same shared source-document model. Their identity is opt-in: a supported language can carry a `squid-id:` marker in a line comment, such as `// squid-id: 3f2a…` or `# squid-id: 3f2a…`, on the first line or after a shebang or encoding line. Squid knows the comment syntax of common languages, and the caller can add more. Squid never inserts this marker automatically; it adds one only when a caller asks to create an `id:` link to the file. Plain text, and languages without a known comment syntax, have no ID: they are indexed by `FileKey`, path links reach them, and moves are handled by path rewrites. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
 
@@ -1026,7 +1038,7 @@ Status: implemented in v0.6.0. `Theme.resolve(_:)` produces a `StyledDocument` t
 
 ### Phase 5: Document index
 
-Status: parser prerequisites done in v0.7.0 (property drawers, keywords including `#+NAME:`, front matter, heading ID comments, document and heading IDs). The index itself is designed (see [Cross-Document Links](#cross-document-links)); only placeholder data types exist.
+Status: done in v0.8.0. Parser prerequisites landed in v0.7.0; the index, link resolution, ID-insertion edits, and move plans in v0.8.0 (see [Cross-Document Links](#cross-document-links)). Text and code files wait for the planned extension.
 
 - org property drawers (file and heading level), Markdown front matter, and Markdown heading ID comments, needed for stable IDs
 - org `#+NAME:` keywords, needed for named-block anchors
@@ -1226,7 +1238,6 @@ Recorded 2026-12-03. These are known gaps; the settled decisions in this documen
 Design details still to specify:
 
 - **GitHub anchors and ID comments.** The doc assumes GitHub ignores a heading's `<!-- id: … -->` comment when it builds the anchor. Nobody has verified this yet.
-- **Slug algorithm.** "GitHub-style" is not specified precisely, for example how Unicode, punctuation, and emoji are handled. Implementation needs a written rule and test cases.
 - **Markdown `id:` links outside Squid.** GitHub and other renderers show `[x](id:…)` as a link that goes nowhere. This is an accepted trade-off, but the doc doesn't recommend path links for files that are mostly read elsewhere.
 
 Known limitations, accepted for now:
@@ -1236,7 +1247,8 @@ Known limitations, accepted for now:
 - **Tables and block quotes** can't be fragments until their parsers exist.
 - **Plain text, and code in languages without a known comment syntax,** have no stable ID; only path links reach them.
 - **Typography can't be verified inside Squid.** Squid has no frontend, so its precise-typography goal covers only the resolved style values. Whether they produce the intended layout shows only in the first editor built on Squid, outside this repository.
-- **Code lags the design.** `LinkTarget.path`, `ReferenceTarget`, `QuotedReference`, `QuoteDisplayMode`, `EditorModel.quotedReferences`, and the `DocumentID`-keyed `DocumentIndex` still exist in `Sources/` under their old shape and names.
+- **Code lags the design.** `QuotedReference`, `QuoteDisplayMode`, and `EditorModel.quotedReferences` still exist in `Sources/` under their old names until Phase 6.
+- **Anchored links across roots.** A move across roots can't keep a heading or block anchor until heading and fragment ID insertion exists (Phase 6).
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
 

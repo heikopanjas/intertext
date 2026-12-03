@@ -13,8 +13,8 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.7.0). Parsing, normalization, and style resolution work;
-> indexing, references, and editing are modeled but not implemented. Public APIs
+> **Status:** early development (v0.8.0). Parsing, normalization, style resolution, and the
+> document index work; transclusion and editing are modeled but not implemented. Public APIs
 > may change between minor versions until 1.0.
 
 ## Features
@@ -40,6 +40,11 @@ the parser, decide its font, size, weight, and spacing.
   and block style for every block and inline. Rules set only the properties they name;
   text properties inherit, the innermost rule wins, and frontends map the resolved values
   onto their own text stack.
+- **Cross-document links.** A `Workspace` parses, normalizes, and indexes files across named
+  roots. Links resolve by path, `id:`, and anchor (Markdown slugs; org titles, custom IDs, and
+  named blocks), with backlinks and a broken-link report. The index updates incrementally,
+  writes provisional IDs into files that lack one through returned edits, and plans moves:
+  path rewrites within a root, `id:` conversions across roots.
 - **Safe fallback.** Constructs that are not yet supported are kept as raw blocks instead of
   being misread as paragraph text.
 - **Fully tested.** 100% line and region coverage across all source targets.
@@ -48,7 +53,6 @@ the parser, decide its font, size, weight, and spacing.
 
 - remaining org-mode and Markdown constructs (tables, block quotes, images, setext
   headings, timestamps, and more)
-- a document index with backlinks and broken-link detection
 - referenceable fragments and transclusion across documents
 - verbatim general text and source code, with optional analysis through language servers
 - a headless editing engine for editors built on Squid (no UI in this package)
@@ -113,6 +117,24 @@ print(styled.blocks[0].textStyle)  // Iowan, 28, bold
 print(styled.blocks[1].inlines[1].textStyle)  // Iowan, 15, heavy
 ```
 
+Index files and plan a move. Squid never writes files; it returns edits:
+
+```swift
+import SquidIndex
+import SquidWorkspace
+
+var workspace = Workspace()
+try workspace.update(file: FileKey(root: "notes", path: "design.md"), source: "---\nid: design\n---\n# Typography\n")
+try workspace.update(file: FileKey(root: "notes", path: "plan.org"), source: "See [[file:design.md::*Typography][the design]].\n")
+
+let design = FileKey(root: "notes", path: "design.md")
+print(workspace.index.backlinks(to: design).map(\.rawDestination))  // ["file:design.md::*Typography"]
+
+let plan = workspace.planMove(from: design, to: FileKey(root: "notes", path: "docs/design.md"))
+print(plan.updates.flatMap(\.edits).map(\.edit.replacement))  // ["file:docs/design.md::*Typography"]
+print(workspace.idInsertions.map(\.file.path))  // ["plan.org"]: it has no ID yet
+```
+
 ## Modules
 
 | Module | Purpose |
@@ -122,9 +144,10 @@ print(styled.blocks[1].inlines[1].textStyle)  // Iowan, 15, heavy
 | `SquidMarkdown` | Markdown parser and syntax tree |
 | `SquidNormalize` | Converts both syntax trees into the semantic model |
 | `SquidStyle` | Style rules, themes, and cascade resolution into complete text and block styles |
-| `SquidIndex` | Document identity, summaries, and links (data model) |
-| `SquidReferences` | Fragment IDs and transclusion references (data model) |
+| `SquidIndex` | Incremental, format-free index: link resolution, backlinks, broken links, ID claims |
+| `SquidReferences` | Transclusion references (data model) |
 | `SquidEditor` | Editor model combining document, styles, index, and references (data model) |
+| `SquidWorkspace` | Parses, normalizes, and indexes workspace files; ID-insertion edits and move plans |
 
 The `Squid` library product includes all modules.
 

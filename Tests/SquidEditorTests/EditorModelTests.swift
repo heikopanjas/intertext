@@ -21,8 +21,9 @@ struct EditorModelTests {
     func explicitValuesAreRetained() {
         let document = Document(blocks: [.paragraph(Paragraph(inlines: [.text("hi")]))])
         let styleRules = [StyleRule(selector: .document)]
-        let index = DocumentIndex(documentsByID: [DocumentID(rawValue: "x"): DocumentSummary(id: DocumentID(rawValue: "x"))])
-        let quotes = [QuotedReference(target: .unresolved("x"), displayMode: .inline)]
+        var index = DocumentIndex()
+        index.update(file: FileKey(root: "notes", path: "a.md"), document: Document(id: "x"))
+        let quotes = [QuotedReference(target: .unresolved(.notFound), displayMode: .inline)]
 
         let model = EditorModel(document: document, styleRules: styleRules, documentIndex: index, quotedReferences: quotes)
         #expect(model.document == document)
