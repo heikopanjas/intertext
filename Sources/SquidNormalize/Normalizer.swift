@@ -22,6 +22,7 @@ public struct Normalizer: Sendable {
         let header = self.orgDocumentHeader(syntaxTree.nodes)
         var diagnostics = syntaxTree.diagnostics + header.diagnostics
         var blocks: [Block] = []
+        var origins: [BlockOrigin] = []
         // Attached affiliated keywords sit directly above their element, so a pending
         // `#+NAME:` or `#+ATTR_SQUID: :id` always belongs to the next block produced.
         var pendingName: String?
@@ -37,27 +38,29 @@ public struct Normalizer: Sendable {
                     }
                 }
             }
-            guard let (block, nodeDiagnostics) = self.normalizeOrgNode(node) else {
+            guard let (block, origin, nodeDiagnostics) = self.normalizeOrgNode(node) else {
                 continue
             }
+            origins.append(origin)
             let identity = self.validatedID(pendingIDs, carrier: "#+ATTR_SQUID :id")
             blocks.append(self.annotated(block, name: pendingName, id: identity.id))
             pendingName = nil
             pendingIDs = []
             diagnostics.append(contentsOf: nodeDiagnostics + identity.diagnostics)
         }
-        return NormalizationResult(document: Document(id: header.id, metadata: header.metadata, blocks: blocks), diagnostics: diagnostics)
+        return NormalizationResult(document: Document(id: header.id, metadata: header.metadata, blocks: blocks), diagnostics: diagnostics, origins: origins)
     }
 
     public func normalize(markdown syntaxTree: MarkdownSyntaxTree) -> NormalizationResult {
         let header = self.markdownDocumentHeader(syntaxTree.nodes)
         var diagnostics = syntaxTree.diagnostics + header.diagnostics
         var blocks: [Block] = []
+        var origins: [BlockOrigin] = []
         // An ID line gives its ID to the block directly below it; anything else in between
         // leaves the ID unattached.
         var pendingIDs: IDCandidates = []
         for node in syntaxTree.nodes {
-            guard let (block, nodeDiagnostics) = self.normalizeMarkdownNode(node, idCandidates: pendingIDs) else {
+            guard let (block, origin, nodeDiagnostics) = self.normalizeMarkdownNode(node, idCandidates: pendingIDs) else {
                 if case .idLine(let line) = node {
                     pendingIDs.append((line.comment.id, line.comment.idSpan))
                     continue
@@ -68,10 +71,11 @@ public struct Normalizer: Sendable {
             }
             pendingIDs = []
             blocks.append(block)
+            origins.append(origin)
             diagnostics.append(contentsOf: nodeDiagnostics)
         }
         diagnostics.append(contentsOf: Self.danglingIDDiagnostics(pendingIDs))
-        return NormalizationResult(document: Document(id: header.id, metadata: header.metadata, blocks: blocks), diagnostics: diagnostics)
+        return NormalizationResult(document: Document(id: header.id, metadata: header.metadata, blocks: blocks), diagnostics: diagnostics, origins: origins)
     }
 
     /// `nil` unless `raw` parses to a URL with an explicit scheme — `URL(string:)`
@@ -120,6 +124,22 @@ public struct Normalizer: Sendable {
         var result = ""
         for line in SourceLine.split(text) {
             result += line.text
+            result += line.terminator.isEmpty == true ? "" : "\n"
+        }
+        return result
+    }
+
+    /// Prose `text` with LF line endings and without the spaces and tabs that start its
+    /// lines, so wrapped and indented paragraph lines don't keep their indentation. The
+    /// first line keeps them unless `startsLine`: text after another inline continues a line.
+    func normalizeProse(_ text: String, startsLine: Bool) -> String {
+        let indented = startsLine == true && (text.first == " " || text.first == "\t")
+        if indented == false, text.utf8.contains(where: { $0 == 0x0A || $0 == 0x0D }) == false {
+            return text
+        }
+        var result = ""
+        for (index, line) in SourceLine.split(text).enumerated() {
+            result += line.text.dropFirst(Self.proseIndentation(line, index: index, startsLine: startsLine))
             result += line.terminator.isEmpty == true ? "" : "\n"
         }
         return result

@@ -11,14 +11,16 @@ extension Normalizer {
     /// The display mode, selection, and the tokens Squid didn't understand.
     typealias TransclusionOptions = (displayMode: TransclusionDisplayMode?, selection: TransclusionSelection, unsupported: [String])
 
-    func orgTransclusion(_ node: OrgTransclusion) -> (Block, [Diagnostic]) {
+    func orgTransclusion(_ node: OrgTransclusion) -> (Block, BlockOrigin, [Diagnostic]) {
         guard let link = node.link else {
             let warning = Diagnostic(severity: .warning, message: "#+TRANSCLUDE: needs a link at the start of its value", span: node.span)
-            return (.raw(RawBlock(format: .org, text: node.text, span: node.span)), [warning])
+            let origin = BlockOrigin(span: node.span, text: Self.verbatimOrigins(node.text, at: node.span.start.utf8Offset))
+            return (.raw(RawBlock(format: .org, text: node.text, span: node.span)), origin, [warning])
         }
         let options = Self.transclusionOptions(node.options, keyPrefix: ":", displayKey: ":squid-display")
         let block = TransclusionBlock(link: self.normalizedOrgLink(link), displayMode: options.displayMode, selection: options.selection, span: node.span)
-        return (.transclusion(block), Self.unsupportedOptionDiagnostics(options.unsupported, span: node.optionsSpan))
+        let origin = BlockOrigin(span: node.span, inlines: Self.orgInlineOrigins(link.label))
+        return (.transclusion(block), origin, Self.unsupportedOptionDiagnostics(options.unsupported, span: node.optionsSpan))
     }
 
     static func unsupportedOptionDiagnostics(_ tokens: [String], span: SourceSpan?) -> [Diagnostic] {

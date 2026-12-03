@@ -1,4 +1,7 @@
 import Foundation
+import SquidCore
+import SquidPresentation
+import SquidStyle
 import SquidText
 
 // Times SquidText storage operations on generated fixtures. Build in release:
@@ -74,4 +77,37 @@ for fixture in fixtures {
         "| \(fixture.name) | \(String(format: "%.1f", loadMilliseconds)) | \(insert.description) | \(delete.description) | \(lineLookup.description) | \(toPosition.description) | \(toOffset.description) | \(caretStep.description) |"
     )
     precondition(snapshot.string == fixture.text && sink != 0 && history.count == 2 * repetitions, "benchmark edits went wrong")
+}
+
+// Full analysis (parse, normalize, style, flatten) of structured Markdown, in milliseconds.
+let section = """
+    ## Section heading
+
+    A paragraph with *emphasis*, **strong text**, `code`, and a [link](other.md#anchor) that
+    runs over two lines.
+
+    - first item
+    - second item with **bold**
+      1. nested
+
+    ```swift
+    let value = 42
+    ```
+
+
+    """
+let analyzer = DocumentAnalyzer(theme: Theme(rules: [StyleRule(selector: .strong, textStyle: TextStyleOverrides(fontWeight: .bold))]))
+print("")
+print("| markdown | analysis (ms) |")
+print("|---|---|")
+for size in [100 * 1024, 1024 * 1024] {
+    let text = String(repeating: section, count: size / section.utf8.count + 1)
+    let document = SourceDocument(
+        identity: SourceIdentity(uri: URL(fileURLWithPath: "/bench.md"), format: .markdown, language: nil), text: TextSnapshot(text))
+    var blocks = 0
+    let analysis = Timing(count: 10) { _ in
+        blocks &+= analyzer.analyze(document).blocks.count
+    }
+    print("| \(size / 1024) KiB | \(String(format: "%.1f / %.1f", analysis.median / 1000, analysis.p95 / 1000)) |")
+    precondition(blocks > 0, "analysis produced nothing")
 }

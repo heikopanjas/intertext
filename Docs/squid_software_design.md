@@ -137,6 +137,12 @@ Squid/
       TransclusionExpansion.swift
       LinkCreation.swift
 
+    SquidPresentation/
+      DocumentAnalyzer.swift
+      PresentationSnapshot.swift
+      PresentationBlock.swift
+      PresentationTracker.swift
+
     SquidText/
       SourceDocument.swift
       TextSnapshot.swift
@@ -145,6 +151,8 @@ Squid/
 ```
 
 `SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions, link creation, and move plans. Since v0.9.0 it also expands transclusions.
+
+`SquidPresentation` (since v0.12.0) runs the parsers, the normalizer, and the style engine over one source revision and flattens the result into presentation snapshots that map back to the source.
 
 `SquidEditor` (since v0.11.0) adds editing sessions on top of `SquidText`: commands, revision-checked change sets, undo history, and per-view selections.
 
@@ -164,7 +172,7 @@ A source document owns exact source text, format identity, optional programming-
 
 Implemented in v0.10.0: `SourceIdentity` (URI, `SourceFormat`, optional language) and `SourceRevision` live in `SquidCore`; `SourceDocument` in `SquidText` pairs them with a `TextSnapshot`. `SourceDocument.replace` applies one range replacement and advances the revision, or throws and changes nothing. Associating syntax trees with revisions is Milestone 4's analysis adapter.
 
-Preserve tabs, blank lines, trailing spaces, and original line terminators. The semantic model is a derived projection: existing org-mode and Markdown normalization changes line endings and drops blank-line trivia, so it cannot reconstruct the original source. Language servers must receive the original source rather than normalized text. This design operates on decoded text; file encoding and binary-file support are outside this extension.
+Preserve tabs, blank lines, trailing spaces, and original line terminators. The semantic model is a derived projection: existing org-mode and Markdown normalization changes line endings, drops the spaces and tabs that start prose lines, and drops blank-line trivia, so it cannot reconstruct the original source. Language servers must receive the original source rather than normalized text. This design operates on decoded text; file encoding and binary-file support are outside this extension.
 
 ### Loss-preserving syntax tree
 
@@ -1055,7 +1063,7 @@ Status: done. Lists, emphasis, and inline code were added beyond this list.
 
 ### Phase 3: Normalization
 
-Status: done for every construct the parsers handle. Source spans survive on blocks (headings, paragraphs, lists, list items, code blocks, raw blocks, thematic breaks) and on links, images, line breaks, and raw inlines. Text runs, emphasis, strong, underline, strikethrough, and inline code have no spans of their own; Milestone 4's origin map covers them.
+Status: done for every construct the parsers handle. Source spans survive on blocks (headings, paragraphs, lists, list items, code blocks, raw blocks, thematic breaks) and on links, images, line breaks, and raw inlines. Text runs, emphasis, strong, underline, strikethrough, and inline code have no spans of their own; Since v0.12.0 `NormalizationResult.origins` maps their text back to the source.
 
 - convert org syntax tree to Squid semantic AST
 - convert Markdown syntax tree to Squid semantic AST
@@ -1161,7 +1169,7 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 - `SquidText` (since v0.10.0): indexed editable text storage, immutable snapshots, and coordinate conversion; depends only on `SquidCore`.
 - `SquidNormalize`: retain existing normalization and produce source mappings alongside semantic projections. Parser adapters stay in the format modules or integration layer.
 - `SquidStyle`: resolve user rules into platform-neutral resolved styles. Mapping them to terminal attributes or a graphical text stack is the frontend's job.
-- Proposed `SquidPresentation`: content runs, decorations, and source-to-presentation mappings; depends on `SquidCore` and `SquidStyle`, with no terminal or graphical geometry.
+- `SquidPresentation` (since v0.12.0): the analysis adapter, content runs, decorations, and source-to-presentation mappings, with no terminal or graphical geometry. It depends on `SquidCore`, `SquidText`, and `SquidStyle`, and on the format parsers and `SquidNormalize`, which the adapter runs.
 - `SquidEditor`: coordinate editing sessions, commands, history, and view state above text storage and presentation; consume format analysis through an explicit adapter contract. Preserve `EditorModel` as a compatible data projection during migration. Since v0.11.0 it depends on `SquidText` and holds `EditingSession`.
 - `SquidIndex` / `SquidReferences`: consume current analysis for indexing, resolution, and reference updates. Proposed `SquidLSP` remains optional and supplies annotations through the same analysis boundary.
 - Frontends live in separate projects outside this repository. Each owns its event loop, platform resources, layout, and rendering.
@@ -1248,6 +1256,16 @@ Status: done in v0.11.0, in `SquidEditor`, except read-only transcluded content,
 
 Acceptance: source/presentation round trips work for headings, emphasis, links, lists, and code; cursor placement in `**hello**` maps to the intended source boundary; normalized newlines do not shift source positions; stale analysis cannot replace current presentation.
 
+Status: done in v0.12.0, in the new `SquidPresentation` target, for org and Markdown; other formats are shown verbatim as one raw block until Phase H adds text and code projections. Analysis invalidation was settled on 2026-12-03: every revision invalidates the whole document's analysis, analysis runs again in full over the revision's snapshot, and a result replaces the shown one only when it is newer. What was built:
+
+- Origin maps live beside normalization, as decided: `NormalizationResult.origins` holds a `BlockOrigin` per block, mirroring the document the way `StyledDocument` does. Text runs, inline code, raw text, and code bodies carry `TextOrigin` segments that tile their normalized text. A segment whose text and source have the same length maps every offset; a CRLF normalized to LF gets a one-byte segment whose ends map to the ends of the CRLF. Stripped code indentation, and the spaces and tabs that prose drops from the start of its lines, show as gaps between segments. `Document` is unchanged.
+- `DocumentAnalyzer` parses, normalizes, and resolves styles for one `SourceDocument` value. It is a pure function, so a host runs it in the background while editing continues on the session.
+- `PresentationSnapshot` holds the document URI, the revision, the semantic content, diagnostics, and flat `PresentationBlock`s in reading order. Each block has a kind (heading with TODO keyword and tags, paragraph, code block, transclusion line, table, thematic break, raw), the containers around it (list items with index and whether the block shows the marker, quotes, transclusion frames), resolved text and block styles, its source range, and `PresentationRun`s of styled text with decorations (link, image, inline code, raw) and origins. Decorations and kinds hold no source positions.
+- `sourceOffset(at:affinity:)` and `position(forSource:affinity:)` map between block-text offsets and source offsets. A `MappingAffinity` picks the side of hidden markup: in `**hello**`, the end of `hello` maps to offset 7 with `.preceding` and to 9 with `.following`; an offset inside the `**` snaps to the nearest run. Rendered editing is possible exactly where `sourceOffset` answers.
+- A transclusion shows its own line, with the link label as runs, followed by the transcluded blocks in a `.transclusion` container. The caller supplies those blocks, for example from `Workspace.expand`; they are marked generated, have no source range or origins, and are styled with the same theme. Nested transclusions inside them show as their own lines without further expansion.
+- `PresentationTracker` keeps one document's newest presentation. It rejects results for other documents and results not newer than the shown one, reports whether the shown revision is current, and returns a `PresentationUpdate` with the changed block ranges, found by comparing blocks with their source offsets rebased to zero, so blocks an edit only moved don't count as changed.
+- Measured on an Apple M3 Max in release builds, full analysis takes about 28 ms for 100 KiB of structured Markdown and 300 ms for 1 MiB. Milestone 8's 16 ms target for a 1 MiB edit therefore needs incremental analysis or a faster full pass; that work waits for profiling.
+
 ### Milestone 5: Prove terminal and graphical frontends (removed)
 
 Removed on 2026-12-03, because Squid contains no frontends (see [Overview](#overview)). Squid verifies editing behavior without them: Milestone 3's command replay and property tests cover edits and history, and Milestone 4's tests cover presentation mappings. Coordinate handling, input composition, and terminal behavior are each frontend's own work.
@@ -1293,14 +1311,13 @@ Known limitations, accepted for now:
 - **org list items** can't be referenced on their own, because org doesn't allow affiliated keywords on items.
 - **Sub-block ranges and code symbols** have no durable identity. They need the reconciliation policy described in [Code and verbatim text](#code-and-verbatim-text).
 - **Tables and block quotes** can't be fragments until their parsers exist.
-- **Spans in transcluded content** are relative to the selected text, not the target file. Mapping them back to the target is Milestone 4's origin-map work.
+- **Spans in transcluded content** are relative to the selected text, not the target file. Presentation snapshots show transcluded content unmapped and read-only; mapping it back to the target file, so it can be edited in place, isn't planned yet.
 - **Plain text, and code in languages without a known comment syntax,** have no stable ID; only path links reach them.
 - **Typography can't be verified inside Squid.** Squid has no frontend, so its precise-typography goal covers only the resolved style values. Whether they produce the intended layout shows only in the first editor built on Squid, outside this repository.
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
 
 - durable recovery storage for unsaved edits
-- the strategy for invalidating analysis results after edits
 - minimum deployment versions for dependencies
 
 Postponed with Linux and Windows (see [Platform scope](#platform-scope-decided-2026-12-03)): the production transport and runtime, and any language migration. GUI toolkits are out of scope, since Squid has no frontends.

@@ -4,6 +4,42 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.12.0, 18:46 CET, prose line indentation)
+
+- fixed prose keeping the indentation of its lines: a list item's continuation
+  paragraph normalized to `"  more"`, and wrapped or indented paragraph lines kept their
+  leading spaces, in both org and markdown
+- the normalizer now drops the spaces and tabs that start each prose line; the syntax
+  trees stay byte-exact, and origin maps show the dropped bytes as gaps
+- text that is only indentation, such as the spaces before `*a*` on an indented line,
+  becomes no inline instead of an empty text inline
+- rationale: line indentation in prose is layout, not content, and commonmark strips it
+  too; stripping in the parsers would misalign inline spans, so the fix sits in
+  normalization where origins can follow it
+- full markdown analysis now takes 29.0 ms for 100 KiB and 315.9 ms for 1 MiB (median),
+  up from 27.7 and 299.7; single-line text without indentation skips the rebuild
+- version stays 0.12.0: phase g isn't committed yet, so the fix ships with it
+
+### 2026-12-03 (v0.12.0, 17:16 CET, phase g mapped presentation)
+
+- implemented phase g of `Docs/implementation_plan.md` (milestone 4): new
+  `SquidPresentation` target with `DocumentAnalyzer`, `PresentationSnapshot`,
+  `PresentationBlock`, `PresentationRun`, `RunDecoration`, `PresentationContainer`,
+  position mapping with `MappingAffinity`, `PresentationTracker`, and `PresentationUpdate`
+- the normalizer now returns `NormalizationResult.origins`; `TextOrigin`, `InlineOrigin`,
+  and `BlockOrigin` live in `SquidCore`, and `Document` is unchanged
+- rationale: the design keeps source positions beside normalization instead of in the
+  semantic model, so equal org and markdown documents stay equal
+- decided the analysis invalidation strategy: every revision is analyzed again in full,
+  and a result replaces the shown one only when it is newer
+- rationale: full analysis is the correctness baseline the plan asks for; incremental
+  work waits for measurements
+- `SquidPresentation` also depends on the parsers and `SquidNormalize`, because the
+  analysis adapter lives in it
+- benchmark: full analysis takes about 28 ms for 100 kib and 300 ms for 1 mib of
+  structured markdown, so the 16 ms edit target in phase k needs incremental analysis
+- version bump: 0.11.0 to 0.12.0 (MINOR - new target and public api)
+
 ### 2026-12-03 (v0.11.0, 17:00 CET, phase f editing sessions)
 
 - implemented phase f of `Docs/implementation_plan.md` (milestone 3): `EditingSession` in

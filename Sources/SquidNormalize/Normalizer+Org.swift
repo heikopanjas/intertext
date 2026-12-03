@@ -3,7 +3,7 @@ import SquidOrg
 
 extension Normalizer {
     /// `nil` for `.blank` trivia — everything else maps to exactly one `Block`.
-    func normalizeOrgNode(_ node: OrgNode) -> (Block, [Diagnostic])? {
+    func normalizeOrgNode(_ node: OrgNode) -> (Block, BlockOrigin, [Diagnostic])? {
         switch node {
             case .heading(let heading):
                 // The planning line has no semantic model yet; it stays in the syntax tree.
@@ -18,11 +18,11 @@ extension Normalizer {
                         customID: heading.propertyDrawer?.properties.last(where: { $0.name.uppercased() == "CUSTOM_ID" })?.value,
                         span: heading.span
                     ))
-                return (block, identity.diagnostics)
+                return (block, BlockOrigin(span: heading.span, inlines: Self.orgInlineOrigins(heading.title)), identity.diagnostics)
 
             case .paragraph(let paragraph):
                 let block = Block.paragraph(Paragraph(inlines: self.normalizeOrgInlines(paragraph.inlines), span: paragraph.span))
-                return (block, [])
+                return (block, BlockOrigin(span: paragraph.span, inlines: Self.orgInlineOrigins(paragraph.inlines)), [])
 
             case .sourceBlock(let sourceBlock):
                 var diagnostics: [Diagnostic] = []
@@ -41,19 +41,27 @@ extension Normalizer {
                         text: self.normalizeLineEndings(sourceBlock.strippedBody),
                         span: sourceBlock.span
                     ))
-                return (block, diagnostics)
+                var text: [TextOrigin] = []
+                if let body = sourceBlock.bodySpan {
+                    text = Self.lineOrigins(sourceBlock.body, at: body.start.utf8Offset, stripping: sourceBlock.indentation)
+                }
+                return (block, BlockOrigin(span: sourceBlock.span, text: text), diagnostics)
 
             case .list(let list):
                 var diagnostics: [Diagnostic] = []
+                var origins: [BlockOrigin] = []
                 let items = list.items.map { item -> ListItem in
                     var itemBlocks: [Block] = []
+                    var itemOrigins: [BlockOrigin] = []
                     for node in item.blocks {
-                        guard let (itemBlock, nodeDiagnostics) = self.normalizeOrgNode(node) else {
+                        guard let (itemBlock, itemOrigin, nodeDiagnostics) = self.normalizeOrgNode(node) else {
                             continue
                         }
                         itemBlocks.append(itemBlock)
+                        itemOrigins.append(itemOrigin)
                         diagnostics.append(contentsOf: nodeDiagnostics)
                     }
+                    origins.append(BlockOrigin(span: item.span, children: itemOrigins))
                     return ListItem(blocks: itemBlocks, span: item.span)
                 }
                 let kind: ListKind
@@ -64,7 +72,7 @@ extension Normalizer {
                         kind = .ordered(start: start)
                 }
                 let block = Block.list(ListBlock(kind: kind, items: items, span: list.span))
-                return (block, diagnostics)
+                return (block, BlockOrigin(span: list.span, children: origins), diagnostics)
 
             case .keyword:
                 // Document keywords become metadata (see `orgDocumentHeader`); attached
@@ -84,7 +92,7 @@ extension Normalizer {
                 // Self-describing as raw source; no diagnostic — one note per
                 // unsupported construct would be deafening on a real file.
                 let block = Block.raw(RawBlock(format: .org, text: unknown.text, span: unknown.span))
-                return (block, [])
+                return (block, BlockOrigin(span: unknown.span, text: Self.verbatimOrigins(unknown.text, at: unknown.span.start.utf8Offset)), [])
         }
     }
 
@@ -170,14 +178,33 @@ extension Normalizer {
         return properties.filter(Self.isIDProperty).map { ($0.value, $0.valueSpan ?? $0.span) }
     }
 
-    func normalizeOrgInlines(_ inlines: [OrgInline]) -> [Inline] {
-        return inlines.map(self.normalizeOrgInline)
+    /// The origins of `inlines`, one per inline that `normalizeOrgInlines(_:)` keeps.
+    static func orgInlineOrigins(_ inlines: [OrgInline]) -> [InlineOrigin] {
+        return inlines.compactMap { inline -> InlineOrigin? in
+            switch inline {
+                case .text(let text):
+                    let origins = Self.proseOrigins(text.text, at: text.span.start.utf8Offset, startsLine: text.span.start.column == 1)
+                    return origins.isEmpty == true ? nil : InlineOrigin(span: text.span, text: origins)
+                case .link(let link):
+                    return InlineOrigin(span: link.span, children: Self.orgInlineOrigins(link.label))
+                case .emphasis(let emphasis):
+                    return InlineOrigin(span: emphasis.span, children: Self.orgInlineOrigins(emphasis.children))
+                case .literal(let literal):
+                    return InlineOrigin(span: literal.span, text: Self.lineOrigins(literal.text, at: literal.contentSpan.start.utf8Offset))
+            }
+        }
     }
 
-    private func normalizeOrgInline(_ inline: OrgInline) -> Inline {
+    func normalizeOrgInlines(_ inlines: [OrgInline]) -> [Inline] {
+        return inlines.compactMap(self.normalizeOrgInline)
+    }
+
+    /// `nil` for text that is only line indentation.
+    private func normalizeOrgInline(_ inline: OrgInline) -> Inline? {
         switch inline {
             case .text(let text):
-                return .text(self.normalizeLineEndings(text.text))
+                let prose = self.normalizeProse(text.text, startsLine: text.span.start.column == 1)
+                return prose.isEmpty == true ? nil : .text(prose)
 
             case .link(let link):
                 return .link(self.normalizedOrgLink(link))

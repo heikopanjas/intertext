@@ -13,10 +13,10 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.11.0). Parsing, normalization, style resolution, the
-> document index, transclusion, source text storage, and headless editing sessions work;
-> mapped presentation is not implemented yet. Public APIs may change between minor
-> versions until 1.0.
+> **Status:** early development (v0.12.0). Parsing, normalization, style resolution, the
+> document index, transclusion, source text storage, headless editing sessions, and mapped
+> presentation work; general text and code documents are not implemented yet. Public APIs
+> may change between minor versions until 1.0.
 
 ## Features
 
@@ -63,6 +63,13 @@ the parser, decide its font, size, weight, and spacing.
   across documents are checked against each document's revision and apply all or nothing.
   Undo history is kept per document, groups typing, and stays within a configurable
   budget. Key bindings and layout stay with the frontend.
+- **Mapped presentation.** `DocumentAnalyzer` turns one revision of a document into a
+  `PresentationSnapshot`: flat blocks with their list, quote, and transclusion containers,
+  and runs of text with resolved styles and link or code decorations. Every run maps back
+  to the source, so a frontend can place a caret in rendered text and edit the right
+  bytes, with an affinity for the hidden markup around `**bold**`. Transcluded content is
+  shown read-only. `PresentationTracker` keeps late background results from replacing
+  newer ones and reports which blocks changed.
 - **Safe fallback.** Constructs that are not yet supported are kept as raw blocks instead of
   being misread as paragraph text.
 - **Fully tested.** 100% line and region coverage across all source targets.
@@ -72,8 +79,7 @@ the parser, decide its font, size, weight, and spacing.
 - remaining org-mode and Markdown constructs (tables, block quotes, images, setext
   headings, timestamps, and more)
 - verbatim general text and source code, with optional analysis through language servers
-- mapped presentation for editors built on Squid: analysis of live sessions, resolved
-  styles, and source mappings (no UI in this package)
+- incremental analysis, so presentation keeps up with typing in large documents
 
 The full architecture and roadmap are in
 [`Docs/squid_software_design.md`](Docs/squid_software_design.md).
@@ -172,6 +178,17 @@ _ = try session.perform(.undo, in: view)
 print(session.documents[uri]?.text.string ?? "")  // "# Notes\n"
 ```
 
+Present a revision and map a rendered caret back to the source:
+
+```swift
+import SquidPresentation
+
+let snapshot = DocumentAnalyzer().analyze(SourceDocument(
+    identity: SourceIdentity(uri: uri, format: .markdown, language: nil), text: TextSnapshot("**hello** world")))
+print(snapshot.blocks[0].text)  // "hello world"
+print(snapshot.sourceOffset(at: PresentationPosition(block: 0, offset: 5), affinity: .preceding) ?? -1)  // 7, inside the **
+```
+
 ## Modules
 
 | Module | Purpose |
@@ -185,6 +202,7 @@ print(session.documents[uri]?.text.string ?? "")  // "# Notes\n"
 | `SquidReferences` | Resolved transclusion references (data model) |
 | `SquidEditor` | Editing sessions: commands, change sets, undo history, and per-view selections; plus the `EditorModel` data model |
 | `SquidWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
+| `SquidPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, and source mappings |
 | `SquidText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
 
 The `Squid` library product includes all modules.
@@ -196,7 +214,7 @@ swift build             # build
 swift test              # run all tests
 Scripts/coverage.sh     # run tests and enforce 100% line and region coverage
 swift format lint --strict --recursive Sources Tests Benchmarks Package.swift
-swift run -c release SquidTextBenchmark   # time text storage on generated 100 KiB to 10 MiB files
+swift run -c release SquidTextBenchmark   # time text storage and full analysis on generated fixtures
 ```
 
 Work happens on the `develop` branch; `main` is reserved for releases. GitHub Actions lints

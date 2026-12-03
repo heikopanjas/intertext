@@ -234,18 +234,22 @@ Implements [Milestone 4](squid_software_design.md#milestone-4-synchronization-an
 
 **Goal:** revisioned presentation snapshots with resolved styles and source mappings. Squid stops here, and frontends render.
 
-Open decision to settle first: the analysis invalidation strategy (Known Open Issues).
+Open decision to settle first: the analysis invalidation strategy (Known Open Issues). Settled 2026-12-03: every revision invalidates the whole document's analysis and is analyzed again in full; a result is shown only when it is newer than the one shown. Incremental analysis waits for K's measurements.
 
 Tasks:
 
-- [ ] add the `SquidPresentation` and `SquidPresentationTests` targets
-- [ ] an analysis adapter that runs over immutable snapshots: parse, normalize, and resolve styles (A), tagged with the revision
-- [ ] origin maps from presentation runs to source ranges, covering removed delimiters, normalized line endings, and generated content
-- [ ] presentation snapshots: content runs, resolved styles, decorations, and transclusion frames, with transcluded content marked as generated and read-only
-- [ ] revisioned change notifications; late results for older revisions are rejected
-- [ ] start with full parsing in the background, and add incremental work only where measurements in K demand it
+- [x] add the `SquidPresentation` and `SquidPresentationTests` targets
+- [x] an analysis adapter that runs over immutable snapshots: parse, normalize, and resolve styles (A), tagged with the revision
+- [x] origin maps from presentation runs to source ranges, covering removed delimiters, normalized line endings, and generated content
+- [x] presentation snapshots: content runs, resolved styles, decorations, and transclusion frames, with transcluded content marked as generated and read-only
+- [x] revisioned change notifications; late results for older revisions are rejected
+- [x] start with full parsing in the background, and add incremental work only where measurements in K demand it
 
 Tests: source and presentation round trips for headings, emphasis, links, lists, and code; the cursor boundary in `**hello**`; normalized newlines don't shift positions; stale analysis never replaces current presentation.
+
+Status: **done in v0.12.0** (2026-12-03). The normalizer now returns `NormalizationResult.origins`, a `BlockOrigin` tree that mirrors the document like `StyledDocument` does, with `TextOrigin` segments for every text run, inline code, raw text, and code body. `DocumentAnalyzer` turns a `SourceDocument` into a `PresentationSnapshot` of flat `PresentationBlock`s with container paths, styled `PresentationRun`s, and `RunDecoration`s; `sourceOffset(at:affinity:)` and `position(forSource:affinity:)` map both ways. `PresentationTracker` accepts only newer results and reports the changed block ranges as a `PresentationUpdate`. Transcluded content comes from a caller-supplied closure, such as a workspace's expansion, and is generated and unmapped. `SquidPresentation` depends on the parsers and the normalizer as well as `SquidCore`, `SquidText`, and `SquidStyle`, because the analysis adapter lives in it. 199 source files, 2782 regions, 6567 lines, all at 100% coverage.
+
+Full analysis of structured Markdown (headings, emphasis, links, lists, code), from `swift run -c release SquidTextBenchmark` on the same Apple M3 Max: 29.0 / 29.4 ms (median / 95th percentile) for 100 KiB and 315.9 / 321.5 ms for 1 MiB, after prose lines began dropping their indentation (27.7 / 28.4 and 299.7 / 302.7 before). K's target of well under 16 ms for a 1 MiB edit needs incremental analysis or a much faster full pass.
 
 ## Phase H: Text and code documents
 
@@ -287,7 +291,7 @@ Implements [Milestone 8](squid_software_design.md#milestone-8-performance-and-de
 
 Tasks:
 
-- [ ] separate timings for storage, snapshots, parsing, projection, position lookup, and style resolution, using deterministic edit traces and documented hardware. Storage and position lookup have a baseline from Phase E
+- [ ] separate timings for storage, snapshots, parsing, projection, position lookup, and style resolution, using deterministic edit traces and documented hardware. Storage and position lookup have a baseline from Phase E; full analysis has one from Phase G
 - [ ] target: a localized edit on the 1 MiB fixture, through to an updated presentation snapshot, well under 16 ms at p95 in release builds
 - [ ] property, replay, Unicode, and concurrency tests maintained; coverage gate kept at 100%
 - [ ] the API compatibility review and release notes for each release
@@ -298,6 +302,6 @@ Tasks:
 |---|---|
 | Slug algorithm in full | C |
 | GitHub anchor behaviour with ID comments (manual check) | B, before relying on it in C |
-| Analysis invalidation strategy | G |
+| Analysis invalidation strategy | G (settled 2026-12-03: full reanalysis per revision, newest result wins) |
 | Durable recovery storage | J |
 | Minimum dependency deployment versions | the first phase that adds a dependency |

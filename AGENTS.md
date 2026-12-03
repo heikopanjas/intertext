@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 17:00 CET (v0.11.0)
+**Last updated:** 2026-12-03 18:46 CET (v0.12.0)
 
 <!-- {preamble} -->
 
@@ -48,7 +48,7 @@ Windows, and transport findings are kept for when that postponed work resumes.
   `Docs/squid_software_design.md`
 - **Package Manager:** Swift Package Manager (`Package.swift`)
 - **Version:** tracked in `VERSION` at the repo root (see Semantic Versioning below)
-- **Testing:** swift-testing, one test target per source target (10 of each as of v0.10.0) — see
+- **Testing:** swift-testing, one test target per source target (11 of each as of v0.12.0) — see
   Testing below
 - **Version Control:** Git (initialized 2026-08-28); remote `origin` is
   `git@github.com:heikopanjas/squid.git`. `develop` is the default branch and receives all
@@ -149,8 +149,9 @@ testing, and concurrency skills) live in `.claude/skills/`.
   The editor track follows: Milestone 2 source storage, then editing sessions and mapped
   presentation, then optional LSP analysis. Milestone 7 connects the engine's index and transclusion services to live
   sessions and the host. Milestone 1 (Linux compatibility) is postponed. `SquidText`
-  exists since v0.10.0 and `SquidEditor` holds editing sessions since v0.11.0; the other new shared targets (`SquidPresentation`, `SquidLSP`)
-  remain proposals until implemented with matching test targets. Preserve
+  exists since v0.10.0, `SquidEditor` holds editing sessions since v0.11.0, and
+  `SquidPresentation` exists since v0.12.0; `SquidLSP` remains a proposal until implemented
+  with a matching test target. Preserve
   current APIs where possible; prefer measured platform fixes over a language rewrite.
 - **Planned text/code architecture:** retain authoritative source text, format/language
   identity, URI, and revision independently of semantic projections. General text stays
@@ -263,7 +264,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   `SquidCore`; `SquidReferences` depends on `SquidIndex`; `SquidEditor` sits on top and, since v0.11.0,
   also depends on `SquidText`;
   `SquidWorkspace` depends on the parsers, `SquidNormalize`, and `SquidIndex`;
-  `SquidText` depends only on `SquidCore`. The `SquidTextBenchmark` executable lives in
+  `SquidText` depends only on `SquidCore`; `SquidPresentation` depends on `SquidCore`,
+  `SquidText`, `SquidStyle`, both parsers, and `SquidNormalize`. The `SquidTextBenchmark` executable lives in
   `Benchmarks/`, outside the library product and the coverage gate, and is linted with
   `Sources` and `Tests`
 - **Source storage** (implemented in v0.10.0, see Milestone 2 in
@@ -295,6 +297,21 @@ testing, and concurrency skills) live in `.claude/skills/`.
   at a boundary known from two bytes (after a line terminator, between two ASCII
   characters) or at the line start; `TextSnapshotCharacterTests` checks them against
   `String` at every offset
+- **Mapped presentation** (implemented in v0.12.0, see Milestone 4 in
+  `Docs/squid_software_design.md`): the normalizer returns `NormalizationResult.origins`,
+  a `BlockOrigin` tree mirroring the document like `StyledDocument` does. Any normalizer
+  change that alters text (trimming, line endings, indentation) must update the matching
+  `markdownInlineOrigins`/`orgInlineOrigins` call or `lineOrigins`, and
+  `OriginNormalizationTests` (via `OriginVerifier`) must keep passing: origins tile each
+  text and point at the bytes it came from. `PresentationBuilder` flattens blocks and
+  takes styles from `Theme.resolve`; decorations and block kinds hold no source positions,
+  so `PresentationTracker` can diff blocks rebased to offset zero. Analysis is a full pass
+  per revision (decided 2026-12-03); newer results win
+- **Prose indentation:** both block parsers join paragraph lines raw, so `normalizeProse`
+  drops the spaces and tabs that start each prose line (every line after the first, and
+  the first when the text starts at column 1) and `proseOrigins` maps around them. Text
+  that is only indentation becomes no inline at all, in both the inlines and their
+  origins. Text after another inline keeps its leading spaces: it continues a line
 - **Coverage-friendly code:** a dictionary `default:` argument, a `?? fallback`, or a
   `guard … else` whose fallback can never run leaves an uncovered region and fails the
   gate. Restructure instead (return an optional from a public query that can be empty,
@@ -375,8 +392,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 182 files and `Tests/` 71 as of v0.11.0, after Phase F added
-  the editing session types and their suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 199 files and `Tests/` 78 as of v0.12.0, after Phase G added
+  the origin and presentation types and their suites). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -406,7 +423,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
 
 - Unit tests: `Tests/<TargetName>Tests/`, one test target per source target — `SquidCoreTests`,
   `SquidOrgTests`, `SquidMarkdownTests`, `SquidNormalizeTests`, `SquidStyleTests`,
-  `SquidIndexTests`, `SquidReferencesTests`, `SquidEditorTests`, `SquidWorkspaceTests`, `SquidTextTests` — each declared in
+  `SquidIndexTests`, `SquidReferencesTests`, `SquidEditorTests`, `SquidWorkspaceTests`, `SquidTextTests`, `SquidPresentationTests` — each declared in
   `Package.swift` and mirroring its source target's dependencies
 - Testing framework: **swift-testing** (`@Test`/`#expect`, parameterized with `@Test(arguments:)`)
   for all new tests, going forward. The original two cases in `Tests/SquidCoreTests/DocumentTests.swift`
@@ -415,7 +432,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.11.0 (182 source files, 2602 regions, 6126 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.12.0 (199 source files, 2812 regions, 6613 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing
