@@ -129,4 +129,25 @@ package struct SourceScanner: Sendable {
     package func text(from start: Substring.Index) -> Substring {
         return self.text[start ..< self.index]
     }
+
+    /// Consumes the rest of the text and returns it without leading and trailing spaces, with
+    /// its span; `("", nil)` when only spaces remain. Used for keyword, property, and front
+    /// matter values.
+    package mutating func scanTrimmedRest() -> (text: Substring, span: SourceSpan?) {
+        self.advance(while: { $0 == " " })
+        let start = self.location
+        let startIndex = self.index
+        var end = start
+        var endIndex = startIndex
+        while self.isAtEnd == false {
+            self.advance(while: { $0 != " " })
+            end = self.location
+            endIndex = self.index
+            self.advance(while: { $0 == " " })
+        }
+        if endIndex == startIndex {
+            return ("", nil)
+        }
+        return (self.text[startIndex ..< endIndex], SourceSpan(start: start, end: end))
+    }
 }

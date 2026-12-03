@@ -16,9 +16,14 @@ public struct OrgHeading: Sendable, Equatable {
     public var tags: [String]
     /// Covers the whole `:a:b:` run, when present.
     public var tagsSpan: SourceSpan?
-    /// Line content only.
+    /// The planning line directly after the heading line, when present.
+    public var planning: OrgPlanning?
+    /// The property drawer directly after the heading line or its planning line, when present.
+    public var propertyDrawer: OrgPropertyDrawer?
+    /// The heading line's content only.
     public var span: SourceSpan
-    /// Line content plus its terminator.
+    /// Every line the heading owns, with terminators: the heading line, then its planning line
+    /// and property drawer when present.
     public var fullSpan: SourceSpan
 
     public init(
@@ -30,6 +35,8 @@ public struct OrgHeading: Sendable, Equatable {
         titleSpan: SourceSpan,
         tags: [String] = [],
         tagsSpan: SourceSpan? = nil,
+        planning: OrgPlanning? = nil,
+        propertyDrawer: OrgPropertyDrawer? = nil,
         span: SourceSpan,
         fullSpan: SourceSpan
     ) {
@@ -41,6 +48,8 @@ public struct OrgHeading: Sendable, Equatable {
         self.titleSpan = titleSpan
         self.tags = tags
         self.tagsSpan = tagsSpan
+        self.planning = planning
+        self.propertyDrawer = propertyDrawer
         self.span = span
         self.fullSpan = fullSpan
     }

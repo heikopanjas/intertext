@@ -11,6 +11,9 @@ struct MarkdownBlockParser {
     func parse(_ source: String) -> [MarkdownNode] {
         var reader = LineReader(source)
         var nodes: [MarkdownNode] = []
+        if let frontMatter = MarkdownFrontMatterParser.parse(&reader) {
+            nodes.append(.frontMatter(frontMatter))
+        }
 
         while let line = reader.peek() {
             if line.isBlank == true {
@@ -100,7 +103,11 @@ struct MarkdownBlockParser {
             return nil
         }
 
-        var scanner = SourceScanner(line.text, startingAt: line.span.start)
+        // The heading is parsed without its trailing ID comment, so the comment never becomes
+        // title text or affects the closing `#` run.
+        let idComment = Self.trailingIDComment(line)
+        let content = line.text[..<(idComment?.contentEnd ?? line.text.endIndex)]
+        var scanner = SourceScanner(content, startingAt: line.span.start)
         scanner.advance(while: { $0 == " " })
         let markerStart = scanner.location
         let hashes = scanner.advance(while: { $0 == "#" })
@@ -160,10 +167,66 @@ struct MarkdownBlockParser {
             title: title,
             titleSpan: titleSpan,
             closingSequenceSpan: closingSequenceSpan,
+            idComment: idComment?.comment,
             indentation: line.leadingSpaceCount,
             span: line.span,
             fullSpan: line.fullSpan
         )
+    }
+
+    /// A `<!-- id: value -->` comment ending `line`, preceded by a space, and the index where
+    /// the heading content before it ends.
+    private static func trailingIDComment(_ line: SourceLine) -> (comment: MarkdownIDComment, contentEnd: Substring.Index)? {
+        let text = line.text
+        var searchEnd = text.endIndex
+        var commentStart: Substring.Index?
+        while let index = text[..<searchEnd].lastIndex(of: "<") {
+            if text[index...].hasPrefix("<!--") == true {
+                commentStart = index
+                break
+            }
+            searchEnd = index
+        }
+        guard let commentStart, commentStart > text.startIndex, text[text.index(before: commentStart)] == " " else {
+            return nil
+        }
+
+        var scanner = SourceScanner(text, startingAt: line.span.start)
+        while scanner.index < commentStart {
+            scanner.advance()
+        }
+        let start = scanner.location
+        _ = scanner.match("<!--")
+        scanner.advance(while: { $0 == " " })
+        guard scanner.match("id:") == true else {
+            return nil
+        }
+        scanner.advance(while: { $0 == " " })
+        let idStart = scanner.location
+        let idStartIndex = scanner.index
+        while let character = scanner.current, character != " " {
+            if character == "-", scanner.peek(1) == "-", scanner.peek(2) == ">" {
+                break
+            }
+            scanner.advance()
+        }
+        let id = scanner.text(from: idStartIndex)
+        let idSpan = scanner.span(from: idStart)
+        scanner.advance(while: { $0 == " " })
+        guard id.isEmpty == false, scanner.match("-->") == true else {
+            return nil
+        }
+        let span = scanner.span(from: start)
+        scanner.advance(while: { $0 == " " })
+        guard scanner.isAtEnd == true else {
+            return nil
+        }
+
+        var contentEnd = commentStart
+        while contentEnd > text.startIndex, text[text.index(before: contentEnd)] == " " {
+            contentEnd = text.index(before: contentEnd)
+        }
+        return (MarkdownIDComment(id: String(id), idSpan: idSpan, span: span), contentEnd)
     }
 
     // MARK: - Fenced code blocks

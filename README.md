@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.6.0). Parsing, normalization, and style resolution work;
+> **Status:** early development (v0.7.0). Parsing, normalization, and style resolution work;
 > indexing, references, and editing are modeled but not implemented. Public APIs
 > may change between minor versions until 1.0.
 
@@ -32,6 +32,10 @@ the parser, decide its font, size, weight, and spacing.
   - code blocks (org `#+BEGIN_SRC`, Markdown fenced)
   - nested ordered and unordered lists
   - nested emphasis, strong, and inline code; org underline, strikethrough, and verbatim
+- **Metadata and IDs.** org `#+KEY:` keywords and the file-level property drawer, and
+  Markdown front matter (a flat YAML subset, read without a YAML dependency), fill the
+  document's metadata. Stable IDs come from org `:ID:` properties, front matter `id`, and a
+  trailing `<!-- id: … -->` on Markdown headings; unusable IDs produce error diagnostics.
 - **Style resolution.** A `Theme` of user rules resolves a complete, platform-neutral text
   and block style for every block and inline. Rules set only the properties they name;
   text properties inherit, the innermost rule wins, and frontends map the resolved values
@@ -42,8 +46,8 @@ the parser, decide its font, size, weight, and spacing.
 
 ### Planned
 
-- remaining org-mode and Markdown constructs (property drawers, metadata, tables, block
-  quotes, images, front matter, and more)
+- remaining org-mode and Markdown constructs (tables, block quotes, images, setext
+  headings, timestamps, and more)
 - a document index with backlinks and broken-link detection
 - referenceable fragments and transclusion across documents
 - verbatim general text and source code, with optional analysis through language servers

@@ -82,29 +82,31 @@ Implements the parser prerequisites in design Phase 5: [Document identity](squid
 
 Tasks, shared:
 
-- [ ] add ID validation in `SquidCore` at `package` access: non-empty, printable, no whitespace, `[`, `]`, `<`, `>`, or `-->`
-- [ ] add `Document.id: String?` and `Heading.id: String?`
-- [ ] diagnostics: error for a present but unusable ID (invalid characters, non-scalar value, repeated key or property); info for front matter left out of `metadata`
+- [x] add ID validation in `SquidCore` at `package` access: non-empty, printable, no whitespace, `[`, `]`, `<`, `>`, or `-->`
+- [x] add `Document.id: String?` and `Heading.id: String?`
+- [x] diagnostics: error for a present but unusable ID (invalid characters, non-scalar value, repeated key or property); a note for front matter left out of `metadata`
 
 Tasks, org:
 
-- [ ] file-level property drawer before the first heading, and `#+KEY: value` keywords, filling `metadata`. `:ID:` becomes `Document.id`
-- [ ] heading planning lines (`SCHEDULED:`, `DEADLINE:`, `CLOSED:`), kept raw in the syntax tree, so the drawer after them is found
-- [ ] heading property drawers. `:ID:` becomes `Heading.id`; `CUSTOM_ID` is kept for anchors in C
-- [ ] affiliated keywords `#+NAME:` and `#+ATTR_SQUID:`, attached to the following element in the syntax tree. Normalization of fragment IDs waits for D
+- [x] file-level property drawer before the first heading, and `#+KEY: value` keywords, filling `metadata`. `:ID:` becomes `Document.id`
+- [x] heading planning lines (`SCHEDULED:`, `DEADLINE:`, `CLOSED:`), kept raw in the syntax tree, so the drawer after them is found
+- [x] heading property drawers. `:ID:` becomes `Heading.id`; `CUSTOM_ID` is kept for anchors in C
+- [x] affiliated keywords `#+NAME:` and `#+ATTR_SQUID:`, attached to the following element in the syntax tree. Normalization of fragment IDs waits for D
 
 Tasks, Markdown:
 
-- [ ] front matter: a `---` block at the very start, parsed as flat YAML (top-level `key: value`, plain or quoted scalars). `id` becomes `Document.id`; everything else goes to `metadata`, and anything unparsed stays raw
-- [ ] a trailing `<!-- id: … -->` on ATX and setext heading lines: removed from the title, stored in `Heading.id`, byte-exact in the syntax tree
+- [x] front matter: a `---` block at the very start, parsed as flat YAML (top-level `key: value`, plain or quoted scalars). `id` becomes `Document.id`; everything else goes to `metadata`, and anything unparsed stays raw
+- [x] a trailing `<!-- id: … -->` on ATX heading lines: removed from the title, stored in `Heading.id`, byte-exact in the syntax tree. Setext headings aren't parsed yet; their comment waits for setext parsing
 
 Tests:
 
-- [ ] the existing round-trip property suites still pass with the new constructs, and the syntax tree reproduces the source byte for byte
-- [ ] a table of valid and invalid IDs per carrier, including repeated keys and non-scalar YAML
-- [ ] org drawers with and without planning lines, and drawers that aren't property drawers staying raw
+- [x] the existing round-trip property suites still pass with the new constructs, and the syntax tree reproduces the source byte for byte
+- [x] a table of valid and invalid IDs per carrier, including repeated keys and non-scalar YAML
+- [x] org drawers with and without planning lines, and drawers that aren't property drawers staying raw
 
 Manual check, recorded in the design's Known Open Issues: push a sample Markdown file with a heading ID comment to GitHub and confirm the heading anchor ignores the comment.
+
+Status: **done in v0.7.0** (2026-12-03), except the manual GitHub check, which needs a pushed sample and stays in Known Open Issues. Keyword lines, drawers, front matter, and planning lines never become blocks; affiliated keywords wait in the syntax tree for C and D. 104 source files, 1233 regions, 3264 lines, all at 100% coverage.
 
 ## Phase C: Index and link resolution
 

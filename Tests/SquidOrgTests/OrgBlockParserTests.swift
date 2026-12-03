@@ -516,8 +516,17 @@ struct OrgBlockParserTests {
     }
 
     @Test
-    func otherKeywordLinesAreUnknown() {
+    func keyColonLinesAreKeywords() {
         let nodes = self.parse("#+TITLE: My Document")
+        guard case .keyword = nodes[0] else {
+            Issue.record("expected .keyword")
+            return
+        }
+    }
+
+    @Test
+    func hashPlusLinesWithoutAKeyColonAreUnknown() {
+        let nodes = self.parse("#+BEGIN_QUOTE")
         guard case .unknown = nodes[0] else {
             Issue.record("expected .unknown")
             return

@@ -6,6 +6,8 @@ import SquidCore
 /// spans tile the source) without sharing a base type with it — the two
 /// formats diverge too much for that to stay clean as scope grows.
 public enum MarkdownNode: Sendable, Equatable {
+    /// Only ever the first node of a tree.
+    case frontMatter(MarkdownFrontMatter)
     case heading(MarkdownHeading)
     case paragraph(MarkdownParagraph)
     case fencedCodeBlock(MarkdownFencedCodeBlock)
@@ -17,6 +19,8 @@ public enum MarkdownNode: Sendable, Equatable {
 extension MarkdownNode {
     public var fullSpan: SourceSpan {
         switch self {
+            case .frontMatter(let node):
+                return node.fullSpan
             case .heading(let node):
                 return node.fullSpan
             case .paragraph(let node):

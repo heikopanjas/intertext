@@ -552,7 +552,7 @@ id: 3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47
 # Design Notes
 ```
 
-Both need property drawer and front matter parsing, which is not yet implemented.
+Both carriers are parsed as of v0.7.0. The parsers keep them byte-exact; `Normalizer` puts the ID in `Document.id` and the other entries in `Document.metadata`, with lowercased keys and the later entry winning.
 
 A valid ID is a non-empty string of printable characters with no whitespace, no `[`, `]`, `<`, or `>`, and no `-->`. These limits let every carrier hold it unescaped: org drawer values, `#+ATTR_SQUID:`, front matter, HTML comments, and `id:` link destinations. Squid generates new IDs as UUIDs.
 
@@ -589,7 +589,7 @@ Unlike document IDs, heading IDs are assigned on demand. Squid adds one only whe
 
 A heading keeps its ID when it moves to another document, and `id:` links follow it: the index re-resolves them to the heading's new document. A heading without an ID can still be linked by anchor. Anchor links name a heading by title or slug, so renaming the heading breaks them, and they show up in the broken-link report. That is intended, since an anchor is a name, not an identity.
 
-Both formats need heading-level parsing, which is not yet implemented: org property drawers under headings, and the Markdown heading comment.
+Both carriers are parsed as of v0.7.0, and `Normalizer` fills `Heading.id`. An org heading owns its planning line and property drawer in the syntax tree, so its `fullSpan` covers them. The Markdown comment is recognized on ATX headings; setext headings aren't parsed yet, so their comment waits for setext parsing.
 
 ### Workspace roots
 
@@ -983,7 +983,7 @@ Each phase states its status as of 2026-12-03. The actionable order, tasks, and 
 
 ### Phase 1: Core model
 
-Status: done, except metadata. `Metadata` exists, but no parser fills it yet; org keywords and Markdown front matter arrive with Phase 5.
+Status: done. Since v0.7.0, org keywords and file-level properties, and Markdown front matter, fill `Metadata`.
 
 - `SourceLocation`
 - `SourceSpan`
@@ -1026,7 +1026,7 @@ Status: implemented in v0.6.0. `Theme.resolve(_:)` produces a `StyledDocument` t
 
 ### Phase 5: Document index
 
-Status: designed (see [Cross-Document Links](#cross-document-links)); only placeholder data types exist.
+Status: parser prerequisites done in v0.7.0 (property drawers, keywords including `#+NAME:`, front matter, heading ID comments, document and heading IDs). The index itself is designed (see [Cross-Document Links](#cross-document-links)); only placeholder data types exist.
 
 - org property drawers (file and heading level), Markdown front matter, and Markdown heading ID comments, needed for stable IDs
 - org `#+NAME:` keywords, needed for named-block anchors

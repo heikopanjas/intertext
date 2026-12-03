@@ -10,6 +10,9 @@ public enum OrgNode: Sendable, Equatable {
     case paragraph(OrgParagraph)
     case sourceBlock(OrgSourceBlock)
     case list(OrgList)
+    case keyword(OrgKeyword)
+    /// A file-level property drawer. Heading drawers belong to their ``OrgHeading``.
+    case propertyDrawer(OrgPropertyDrawer)
     case blank(OrgBlankLines)
     case unknown(OrgUnknownLines)
 }
@@ -24,6 +27,10 @@ extension OrgNode {
             case .sourceBlock(let node):
                 return node.fullSpan
             case .list(let node):
+                return node.fullSpan
+            case .keyword(let node):
+                return node.fullSpan
+            case .propertyDrawer(let node):
                 return node.fullSpan
             case .blank(let node):
                 return node.fullSpan

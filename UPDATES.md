@@ -4,6 +4,30 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.7.0, 13:10 CET, phase b metadata and identity parsing)
+
+- implemented phase b of `Docs/implementation_plan.md`: both parsers read every metadata
+  and identity carrier byte-exactly, and `Normalizer` fills `Document.metadata`,
+  `Document.id`, and `Heading.id`
+- org: `#+KEY: value` lines are `.keyword` nodes; affiliated keywords are flagged when
+  directly above a paragraph, list, or source block; a file-level property drawer is
+  recognized only as the first non-blank lines; headings own their planning line and
+  property drawer, so `OrgHeading.fullSpan` now covers them
+- markdown: `.frontMatter` reads a flat yaml subset with a hand-written parser (plain and
+  quoted scalars; everything else is `nil` or an unrecognized line); atx headings take a
+  trailing `<!-- id: … -->` out of the title into `MarkdownHeading.idComment`
+- ids are validated by the package-level `StableIdentifier`; unusable, non-scalar, or
+  repeated ids are errors, and unread front matter produces notes
+- metadata keys are lowercased and a later entry wins; keyword lines, drawers, front
+  matter, and planning lines never become blocks, so documents that used to show them as
+  raw blocks no longer do
+- moved the trimmed-rest helper into `SourceScanner` so both parsers share it
+- setext headings aren't parsed yet, so their id comment waits; the manual github anchor
+  check stays open
+- rationale: phase c's index needs stable document and heading ids, and named blocks
+- version bump: 0.6.0 to 0.7.0 (minor - new public api and new syntax node cases, which
+  break exhaustive switches; allowed in a minor release before 1.0)
+
 ### 2026-12-03 (v0.6.0, 12:05 CET, phase a style resolution)
 
 - implemented phase a of `Docs/implementation_plan.md`: `Theme.resolve(_:)` resolves a

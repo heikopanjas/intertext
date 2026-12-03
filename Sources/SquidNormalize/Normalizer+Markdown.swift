@@ -5,14 +5,20 @@ extension Normalizer {
     /// `nil` for `.blank` trivia — everything else maps to exactly one `Block`.
     func normalizeMarkdownNode(_ node: MarkdownNode) -> (Block, [Diagnostic])? {
         switch node {
+            case .frontMatter:
+                return nil
+
             case .heading(let heading):
+                let candidates = heading.idComment.map { [($0.id, $0.idSpan)] } ?? []
+                let identity = self.validatedID(candidates, carrier: "heading id comment")
                 let block = Block.heading(
                     Heading(
                         level: heading.level,
                         title: self.normalizeMarkdownInlines(heading.title),
+                        id: identity.id,
                         span: heading.span
                     ))
-                return (block, [])
+                return (block, identity.diagnostics)
 
             case .paragraph(let paragraph):
                 let block = Block.paragraph(Paragraph(inlines: self.normalizeMarkdownInlines(paragraph.inlines), span: paragraph.span))
@@ -69,6 +75,33 @@ extension Normalizer {
                 let block = Block.raw(RawBlock(format: .markdown, text: unknown.text, span: unknown.span))
                 return (block, [])
         }
+    }
+
+    /// The document ID and metadata from the front matter, if the tree starts with one. Keys
+    /// are lowercased; a later entry with the same lowercased key wins.
+    func markdownDocumentHeader(_ nodes: [MarkdownNode]) -> (id: String?, metadata: Metadata, diagnostics: [Diagnostic]) {
+        guard case .frontMatter(let frontMatter)? = nodes.first else {
+            return (nil, Metadata(), [])
+        }
+        var fields: [String: String] = [:]
+        var idCandidates: [(value: String?, span: SourceSpan?)] = []
+        var diagnostics = frontMatter.unrecognizedLineSpans.map {
+            return Diagnostic(severity: .note, message: "front matter line isn't a top-level key; it stays in the source and is left out of the metadata", span: $0)
+        }
+        for entry in frontMatter.entries {
+            let key = entry.key.lowercased()
+            if key == "id" {
+                idCandidates.append((entry.value, entry.valueSpan ?? entry.keySpan))
+                continue
+            }
+            guard let value = entry.value else {
+                diagnostics.append(Diagnostic(severity: .note, message: "front matter key '\(entry.key)' isn't a flat scalar; it is left out of the metadata", span: entry.span))
+                continue
+            }
+            fields[key] = value
+        }
+        let identity = self.validatedID(idCandidates, carrier: "front matter id")
+        return (identity.id, Metadata(fields: fields), diagnostics + identity.diagnostics)
     }
 
     func normalizeMarkdownInlines(_ inlines: [MarkdownInline]) -> [Inline] {

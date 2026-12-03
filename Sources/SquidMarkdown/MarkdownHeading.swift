@@ -11,6 +11,8 @@ public struct MarkdownHeading: Sendable, Equatable {
     public var titleSpan: SourceSpan
     /// Optional closing `#` run, preserved for round-tripping.
     public var closingSequenceSpan: SourceSpan?
+    /// A trailing `<!-- id: … -->` comment, which is not part of the title.
+    public var idComment: MarkdownIDComment?
     /// Leading space count on the heading line; 0...3.
     public var indentation: Int
     /// Line content only.
@@ -24,6 +26,7 @@ public struct MarkdownHeading: Sendable, Equatable {
         title: [MarkdownInline],
         titleSpan: SourceSpan,
         closingSequenceSpan: SourceSpan? = nil,
+        idComment: MarkdownIDComment? = nil,
         indentation: Int,
         span: SourceSpan,
         fullSpan: SourceSpan
@@ -33,6 +36,7 @@ public struct MarkdownHeading: Sendable, Equatable {
         self.title = title
         self.titleSpan = titleSpan
         self.closingSequenceSpan = closingSequenceSpan
+        self.idComment = idComment
         self.indentation = indentation
         self.span = span
         self.fullSpan = fullSpan

@@ -14,15 +14,24 @@ struct OrgBlockParser {
     func parse(_ source: String) -> [OrgNode] {
         var reader = LineReader(source)
         var nodes: [OrgNode] = []
+        var seenContent = false
 
         while let line = reader.peek() {
             if line.isBlank == true {
                 nodes.append(.blank(Self.consumeBlank(line, &reader)))
                 continue
             }
+            // A file-level property drawer counts only as the first non-blank lines of the file.
+            if seenContent == false {
+                seenContent = true
+                if let drawer = Self.parsePropertyDrawer(&reader) {
+                    nodes.append(.propertyDrawer(drawer))
+                    continue
+                }
+            }
             if let heading = Self.parseHeading(line, configuration: self.configuration) {
                 reader.advance()
-                nodes.append(.heading(heading))
+                nodes.append(.heading(Self.attachPlanningAndDrawer(to: heading, &reader)))
                 continue
             }
             if Self.isSourceBlockStart(line) == true {
@@ -31,6 +40,10 @@ struct OrgBlockParser {
             }
             if let marker = Self.listMarker(line) {
                 nodes.append(.list(Self.parseList(line, marker, &reader)))
+                continue
+            }
+            if Self.parseKeyword(line) != nil {
+                nodes.append(contentsOf: Self.parseKeywordRun(&reader, configuration: self.configuration).map(OrgNode.keyword))
                 continue
             }
             if Self.isOutOfScopeBlockStarter(line) == true {

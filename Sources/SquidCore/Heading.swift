@@ -7,6 +7,9 @@ public struct Heading: Sendable, Equatable {
     public var todoKeyword: String?
     /// Format-specific tags attached to the heading, without their delimiters, in source order.
     public var tags: [String]
+    /// The heading's stable ID from its source (org heading `:ID:` property, Markdown trailing
+    /// `<!-- id: … -->` comment). `nil` when absent or unusable.
+    public var id: String?
     public var span: SourceSpan?
 
     public init(
@@ -14,12 +17,14 @@ public struct Heading: Sendable, Equatable {
         title: [Inline],
         todoKeyword: String? = nil,
         tags: [String] = [],
+        id: String? = nil,
         span: SourceSpan? = nil
     ) {
         self.level = level
         self.title = title
         self.todoKeyword = todoKeyword
         self.tags = tags
+        self.id = id
         self.span = span
     }
 }

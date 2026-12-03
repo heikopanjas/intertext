@@ -20,7 +20,11 @@ struct OrgRoundTripTests {
         "\n\n\n",
         "  #+BEGIN_SRC swift\n  indented body\n  #+END_SRC",
         "A *bold* /italic/ ~code~ =verbatim= _underline_ +strike+ paragraph.\n",
-        "- one\n  - nested\n- two\n\n1. ordered\n2. items\n"
+        "- one\n  - nested\n- two\n\n1. ordered\n2. items\n",
+        ":PROPERTIES:\n:ID: 3f2a\n:END:\n#+TITLE: Notes\n#+STARTUP:\n",
+        "* TODO Task\n  SCHEDULED: <2026-12-03 Thu>\n:PROPERTIES:\n:ID:  8c47 \n:END:\nBody.\n",
+        "#+NAME: rules\n#+ATTR_SQUID: :id 5d1e\nParagraph.\n\n#+NAME: loose\n\n:PROPERTIES:\n:END:\n",
+        ":PROPERTIES:\r\n:ID: a\r\n:END:\r\n* H\r\n:PROPERTIES:\r\n:END:"
     ]
 
     @Test(arguments: Self.fixtures)

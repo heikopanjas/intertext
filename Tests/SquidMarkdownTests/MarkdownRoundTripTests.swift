@@ -20,7 +20,10 @@ struct MarkdownRoundTripTests {
         "  ```swift\n  indented body\n  ```",
         "# See [a](b \"c\")\n\nParagraph with [a link](dest) inline and [unterminated\n",
         "A *em* **strong** `code` paragraph.\n",
-        "- one\n  - nested\n- two\n\n1. ordered\n2. items\n"
+        "- one\n  - nested\n- two\n\n1. ordered\n2. items\n",
+        "---\nid: 3f2a\ntitle: 'Notes'\nauthors:\n  - Heiko\n- stray\n---\n# Title <!-- id: 8c47 -->\n",
+        "---\r\nid: a\r\n...\r\n## H ## <!--id:b-->  \r\nText",
+        "---\nunclosed: front matter\n"
     ]
 
     @Test(arguments: Self.fixtures)

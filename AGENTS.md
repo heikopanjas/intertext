@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 12:05 CET (v0.6.0)
+**Last updated:** 2026-12-03 13:10 CET (v0.7.0)
 
 <!-- {preamble} -->
 
@@ -209,6 +209,18 @@ testing, and concurrency skills) live in `.claude/skills/`.
   nested transclusions up to a depth limit with cycle detection. The style engine picks
   the display mode unless the transclusion overrides it. Terminology: "transclusion" is
   this feature; "quote" means only the block quote construct (`Block.quote`)
+- **Metadata and identity parsing** (implemented in v0.7.0): org keyword lines become
+  `.keyword` nodes; affiliated ones (`#+NAME:`, `#+ATTR_…:`, `#+CAPTION:` and so on) are
+  flagged `isAttachedToNextElement` only when directly above a paragraph, list, or source
+  block. A property drawer is recognized only as the file's first non-blank lines
+  (`.propertyDrawer`) or directly below a heading or its planning line, where the
+  `OrgHeading` owns it and its `fullSpan` covers it; anywhere else drawer lines stay
+  unknown. Markdown front matter (`.frontMatter`, always the first node) is a flat YAML
+  subset read by `MarkdownFrontMatterParser`; anything outside it yields `nil` values or
+  unrecognized lines, never a guess. Keywords, drawers, front matter, and planning lines
+  never become blocks; `Normalizer` fills `Document.metadata` (lowercased keys, later
+  wins), `Document.id`, and `Heading.id`, validating every ID with the package-level
+  `StableIdentifier` and reporting unusable or repeated IDs as errors
 - **Style cascade** (implemented in v0.6.0, see "Resolving overlapping rules" in
   `Docs/squid_software_design.md`): `StyleRule` holds `TextStyleOverrides` and
   `BlockStyleOverrides` (all optional); `Theme.resolve(_:)` yields complete `TextStyle` and
@@ -305,8 +317,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 94 files and `Tests/` 36 as of v0.6.0, after Phase A added
-  the style override, theme, and styled-tree types and their suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 104 files and `Tests/` 41 as of v0.7.0, after Phase B added
+  the keyword, drawer, planning, front matter, and ID comment types and their suites). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -345,7 +357,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.6.0 (94 source files, 957 regions, 2682 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.7.0 (104 source files, 1233 regions, 3264 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate.

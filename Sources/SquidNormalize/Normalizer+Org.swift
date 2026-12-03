@@ -6,15 +6,18 @@ extension Normalizer {
     func normalizeOrgNode(_ node: OrgNode) -> (Block, [Diagnostic])? {
         switch node {
             case .heading(let heading):
+                // The planning line has no semantic model yet; it stays in the syntax tree.
+                let identity = self.validatedID(Self.idCandidates(in: heading.propertyDrawer), carrier: "heading :ID: property")
                 let block = Block.heading(
                     Heading(
                         level: heading.level,
                         title: self.normalizeOrgInlines(heading.title),
                         todoKeyword: heading.todoKeyword,
                         tags: heading.tags,
+                        id: identity.id,
                         span: heading.span
                     ))
-                return (block, [])
+                return (block, identity.diagnostics)
 
             case .paragraph(let paragraph):
                 let block = Block.paragraph(Paragraph(inlines: self.normalizeOrgInlines(paragraph.inlines), span: paragraph.span))
@@ -62,6 +65,14 @@ extension Normalizer {
                 let block = Block.list(ListBlock(kind: kind, items: items, span: list.span))
                 return (block, diagnostics)
 
+            case .keyword:
+                // Document keywords become metadata (see `orgDocumentHeader`); affiliated
+                // keywords describe the next element and are attached in a later phase.
+                return nil
+
+            case .propertyDrawer:
+                return nil
+
             case .blank:
                 return nil
 
@@ -71,6 +82,36 @@ extension Normalizer {
                 let block = Block.raw(RawBlock(format: .org, text: unknown.text, span: unknown.span))
                 return (block, [])
         }
+    }
+
+    /// The document ID and metadata from the file-level property drawer and the document
+    /// keywords, in source order, so a later entry with the same lowercased key wins.
+    func orgDocumentHeader(_ nodes: [OrgNode]) -> (id: String?, metadata: Metadata, diagnostics: [Diagnostic]) {
+        var fields: [String: String] = [:]
+        var identity: (id: String?, diagnostics: [Diagnostic]) = (nil, [])
+        for node in nodes {
+            if case .propertyDrawer(let drawer) = node {
+                for property in drawer.properties where Self.isIDProperty(property) == false {
+                    fields[property.name.lowercased()] = property.value
+                }
+                identity = self.validatedID(Self.idCandidates(in: drawer), carrier: "file :ID: property")
+            }
+            if case .keyword(let keyword) = node {
+                if OrgKeyword.isAffiliated(key: keyword.key) == false {
+                    fields[keyword.key.lowercased()] = keyword.value
+                }
+            }
+        }
+        return (identity.id, Metadata(fields: fields), identity.diagnostics)
+    }
+
+    private static func isIDProperty(_ property: OrgProperty) -> Bool {
+        return property.name.uppercased() == "ID"
+    }
+
+    private static func idCandidates(in drawer: OrgPropertyDrawer?) -> [(value: String?, span: SourceSpan?)] {
+        let properties = drawer?.properties ?? []
+        return properties.filter(Self.isIDProperty).map { ($0.value, $0.valueSpan ?? $0.span) }
     }
 
     func normalizeOrgInlines(_ inlines: [OrgInline]) -> [Inline] {
