@@ -4,7 +4,7 @@
 /// same revision of the same document hold the same text. Analysis results, edits, and
 /// presentation snapshots carry the revision they were computed from; a consumer compares it
 /// with the current revision to reject stale work.
-public struct SourceRevision: Sendable, Hashable, Comparable {
+public struct SourceRevision: Sendable, Hashable, Comparable, Codable {
     /// The revision a newly loaded document starts at.
     public static let initial = SourceRevision(0)
 

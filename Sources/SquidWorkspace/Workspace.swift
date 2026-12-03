@@ -42,6 +42,12 @@ public struct Workspace: Sendable {
     /// Markdown (`.md`, `.markdown`), plain text, or a language in ``languages``.
     public mutating func update(file: FileKey, source: String) throws -> Void {
         let tree = try self.parse(source, as: file)
+        self.update(file: file, tree: tree)
+    }
+
+    /// Indexes `tree`, already parsed from the file's exact text, as the current content of
+    /// `file`; see ``update(file:source:)``.
+    public mutating func update(file: FileKey, tree: ParsedSyntaxTree) -> Void {
         let result = Self.normalize(tree)
         var document = result.document
         var insertion: SourceEdit?
@@ -91,7 +97,10 @@ public struct Workspace: Sendable {
         return existing.document.id
     }
 
-    private func parse(_ source: String, as file: FileKey) throws -> ParsedSyntaxTree {
+    /// Parses `source` in the format `file`'s name selects: org, Markdown, a language in
+    /// ``languages``, or plain text. Throws ``WorkspaceError/unsupportedFormat(_:)`` for any
+    /// other file.
+    public func parse(_ source: String, as file: FileKey) throws(WorkspaceError) -> ParsedSyntaxTree {
         if Self.isOrg(file) == true {
             return .org(OrgParser().syntaxTree(source))
         }

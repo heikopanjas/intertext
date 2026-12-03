@@ -13,10 +13,11 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.13.0). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.14.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
-> presentation, and verbatim text and code documents work; analysis through language
-> servers is not implemented yet. Public APIs may change between minor versions until 1.0.
+> presentation, verbatim text and code documents, and the live workspace with its host
+> contract work; analysis through language servers is not implemented yet. Public APIs may
+> change between minor versions until 1.0.
 
 ## Features
 
@@ -78,6 +79,13 @@ the parser, decide its font, size, weight, and spacing.
   or encoding line; Squid inserts one only when you link to the file by ID. Symbols, token
   classes, and diagnostics from an analysis are tracked per source revision, so a late
   answer never replaces a newer one.
+- **Live workspace.** `LiveWorkspace` keeps the index and an editing session together. The
+  index follows unsaved edits when you ask it to, and ID insertions and move plans become
+  revision-checked change sets, so an edit computed from an older text is rejected instead
+  of landing in the wrong place. The host reads and writes files and reports what its
+  watcher sees: a clean document reloads, while unsaved edits are never overwritten and
+  surface as a conflict. Each open document has a `Codable` recovery journal for the host
+  to persist, and reopening with it restores the unsaved edits after a crash.
 - **Safe fallback.** Constructs that are not yet supported are kept as raw blocks instead of
   being misread as paragraph text.
 - **Fully tested.** 100% line and region coverage across all source targets.
@@ -210,6 +218,26 @@ print(header.markerInsertion(id: "build-tool").replacement)  // "# squid-id: bui
 print(Normalizer().normalize(code: script, language: python).document.blocks.count)  // 1, the whole file
 ```
 
+Keep a workspace live while editing. The host does all file access:
+
+```swift
+import SquidHost
+
+var live = LiveWorkspace(roots: [WorkspaceRoot(name: "notes", directory: URL(fileURLWithPath: "/notes"))])
+let note = URL(fileURLWithPath: "/notes/todo.md")
+try live.open(note, text: "# Todo\n", version: DiskVersion("mtime-1"))
+let editor = try live.openView(on: note)
+_ = try live.perform(.type("Draft "), in: editor)
+print(live.isDirty(note))  // true
+let journal = try JSONEncoder().encode(live.recoveryJournal(for: note))  // persist it for crash recovery
+live.updateIndex()  // when typing pauses
+if let request = live.saveRequest(for: note) {
+    // Write request.text.string to disk, then:
+    live.didSave(request, version: DiskVersion("mtime-2"))
+}
+print(live.isDirty(note))  // false
+```
+
 ## Modules
 
 | Module | Purpose |
@@ -226,6 +254,7 @@ print(Normalizer().normalize(code: script, language: python).document.blocks.cou
 | `SquidPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, and source mappings |
 | `SquidText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
 | `SquidCode` | Languages by file name, comment syntax, and the `squid-id:` marker of source code files |
+| `SquidHost` | Live workspace: index and session together, change sets, load, save, external changes, and recovery journals |
 
 The `Squid` library product includes all modules.
 

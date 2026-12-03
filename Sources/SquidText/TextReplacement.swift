@@ -2,7 +2,7 @@ import SquidCore
 
 /// One replacement in a text: the UTF-8 byte `range` is replaced by `text`. An empty range
 /// inserts; empty text deletes.
-public struct TextReplacement: Sendable, Hashable {
+public struct TextReplacement: Sendable, Hashable, Codable {
     public var range: Range<Int>
     public var text: String
 

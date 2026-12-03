@@ -124,7 +124,16 @@ struct WorkspaceCodeTests {
             Issue.record("expected a verbatim block")
             return
         }
-        #expect(verbatim.text == "* not a ")
+        // Excerpts of text and code keep whole lines: the line that exhausts the budget stays.
+        #expect(verbatim.text == "* not a heading\n")
+
+        try workspace.update(file: Self.reader, source: "[t](tool.py) <!-- transclude excerpt 30 -->\n")
+        let excerpt = try #require(workspace.files[Self.reader].map { Workspace.transclusions(in: $0.document.blocks) }?.first)
+        guard case .codeBlock(let lines) = try #require(workspace.expand(excerpt, in: Self.reader).blocks.first) else {
+            Issue.record("expected a code block")
+            return
+        }
+        #expect(lines.text == "#!/usr/bin/env python3\r\nprint(1)\r\n")
     }
 
     @Test

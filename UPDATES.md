@@ -4,6 +4,35 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.14.0, 20:30 CET, phase j live workspace and host contract)
+
+- implemented phase j of `Docs/implementation_plan.md` (milestone 7): new `SquidHost`
+  target with `LiveWorkspace`, which keeps a `Workspace` and an `EditingSession`
+  together and maps urls to `FileKey`s through named `WorkspaceRoot`s
+- edits through the live workspace are journaled and wait in `pendingIndexUpdates`
+  until `updateIndex()`; rationale: reparsing a large file on every keystroke is the
+  host's choice, and an index behind the session is safe because change sets carry the
+  indexed revision
+- `changeSet(for:)` turns workspace edits into one transaction per open document at the
+  indexed revision and one `ClosedFileEdit` per closed file at the indexed `DiskVersion`;
+  the session rejects stale transactions, so stale ranges never reach current text
+- host contract: `fileChanged`, `fileRemoved`, `saveRequest`, `didSave`, `isDirty`, and
+  `resolveConflict`; a clean document reloads one minimal change, unsaved edits are
+  never overwritten and become a `DiskConflict`
+- decided durable recovery storage: a `Codable` `RecoveryJournal` per open document
+  (sha-256 digest of the base text plus the edits since), persisted by the host and
+  replayed by `open(_:text:version:recovering:)`; rationale: squid stays headless and the
+  host already owns all file access
+- code and plain text excerpts keep whole lines; rationale: the milestone asks for exact
+  layout, and cutting mid-line changed it
+- fixed: a presentation expanded transclusions inside transcluded content from the
+  showing document, which resolved them against the wrong file and could recurse without
+  end; they now show as their link line
+- `Workspace` gained public `parse(_:as:)` and `update(file:tree:)`, and
+  `ParsedSyntaxTree` public `format`, `language`, and `reparsed(_:)`; `TextReplacement`
+  and `SourceRevision` are `Codable`
+- version bump: 0.13.0 to 0.14.0 (MINOR - new api)
+
 ### 2026-12-03 (v0.13.0, 19:51 CET, phase h text and code documents)
 
 - implemented phase h of `Docs/implementation_plan.md`: `SourceFormat` gained `.text` and

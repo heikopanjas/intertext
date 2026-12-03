@@ -153,6 +153,11 @@ Squid/
       LanguageTable.swift
       CommentSyntax.swift
       CodeHeader.swift
+
+    SquidHost/
+      LiveWorkspace.swift
+      ChangeSet.swift
+      RecoveryJournal.swift
 ```
 
 `SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions, link creation, and move plans. Since v0.9.0 it also expands transclusions.
@@ -162,6 +167,8 @@ Squid/
 `SquidEditor` (since v0.11.0) adds editing sessions on top of `SquidText`: commands, revision-checked change sets, undo history, and per-view selections.
 
 `SquidText` (since v0.10.0) depends only on `SquidCore`. It holds source text as immutable snapshots and converts between byte offsets, `SourceLocation`s, and LSP positions. The `SquidTextBenchmark` executable in `Benchmarks/` times it and is not part of the library product.
+
+`SquidHost` (since v0.14.0) joins the engine and editor tracks: `LiveWorkspace` keeps a workspace and an editing session together and defines the host contract for loading, saving, file watching, and crash recovery. It depends on `SquidWorkspace`, `SquidEditor`, `SquidText`, `SquidIndex`, and `SquidCode`.
 
 `SquidCode` (since v0.13.0) depends only on `SquidCore`. It knows the languages Squid recognizes by file name, their comment syntax, and the `squid-id:` marker that gives a source code file its ID. `SquidNormalize`, `SquidWorkspace`, and `SquidPresentation` use it for text and code documents.
 
@@ -1193,6 +1200,7 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 - `SquidStyle`: resolve user rules into platform-neutral resolved styles. Mapping them to terminal attributes or a graphical text stack is the frontend's job.
 - `SquidPresentation` (since v0.12.0): the analysis adapter, content runs, decorations, and source-to-presentation mappings, with no terminal or graphical geometry. It depends on `SquidCore`, `SquidText`, and `SquidStyle`, and on the format parsers, `SquidNormalize`, and `SquidCode`, which the adapter runs.
 - `SquidEditor`: coordinate editing sessions, commands, history, and view state above text storage and presentation; consume format analysis through an explicit adapter contract. Preserve `EditorModel` as a compatible data projection during migration. Since v0.11.0 it depends on `SquidText` and holds `EditingSession`.
+- `SquidHost` (since v0.14.0): the live workspace and the host contract; the only module that depends on both `SquidWorkspace` and `SquidEditor`.
 - `SquidIndex` / `SquidReferences`: consume current analysis for indexing, resolution, and reference updates. Proposed `SquidLSP` remains optional and supplies annotations through the same analysis boundary.
 - Frontends live in separate projects outside this repository. Each owns its event loop, platform resources, layout, and rendering.
 
@@ -1309,6 +1317,16 @@ Acceptance: Unicode coordinates, delayed replies, server crashes, and unsupporte
 
 Acceptance: excerpts preserve whitespace, deleted targets are reported, stale ranges are never treated as current targets, and save/load preserves source through the host contract. Concurrent external changes are reported rather than silently overwriting unsaved edits.
 
+Status: done in v0.14.0, in the new `SquidHost` target. What was built:
+
+- `LiveWorkspace` owns one `Workspace` and one `EditingSession`. `WorkspaceRoot`s name directories; a URL maps to the `FileKey` of the most specific root containing it, and back. Opening a file parses it in the workspace's format for its name, opens it in the session with that format and language, and indexes it.
+- Edits through `perform` and `apply` are journaled and marked in `pendingIndexUpdates`. `updateIndex()` reparses each pending document and indexes it through the workspace's per-document `update`, so a host can index on every edit or when typing pauses. Until then the index describes the older revision.
+- `changeSet(for:)` turns workspace edits, such as `idInsertions` or a move plan's, into a `ChangeSet`: one `Transaction` per open document at the revision the workspace indexed, and one `ClosedFileEdit` per closed file with the `DiskVersion` it indexed. The session rejects a transaction whose document changed since, so stale ranges never reach current text; the host applies a closed-file edit only while the file is still at its version. The two halves can't be one atomic step, since only the host writes files.
+- The host reports what its watcher sees. `fileChanged(at:text:version:)` indexes a closed file; reloads an open document without unsaved edits as one minimal change, which views and analysis follow like any edit; marks an open document saved when the disk already has its text; and for a document with unsaved edits keeps them and records a `DiskConflict`. `resolveConflict(in:keepingEdits:)` either keeps the edits over the new disk text or takes the disk text as one undoable change. `fileRemoved(at:)` drops a closed file from the index and leaves an open one open and unsaved.
+- `saveRequest(for:)` hands the host the text snapshot, its revision, and the disk version it should still find; `didSave(_:version:)` moves the savepoint to that revision, so edits made during the write stay unsaved. `isDirty` compares the current text with the saved text, so undoing back to it is clean again.
+- Recovery (decided 2026-12-03): `RecoveryJournal` holds the SHA-256 digest of its base text and the changes since, in order. It is `Codable`; the host persists it where and when it likes, and may append only the new entries. `open(_:text:version:recovering:)` checks that the file on disk is still the base, then replays the journal as one undoable change, leaving the document unsaved. A document with no copy on disk embeds its base text.
+- Excerpts of code blocks and verbatim text keep whole lines, so their layout and whitespace survive; the line that exhausts the budget stays whole.
+
 ### Milestone 8: Performance and delivery gates
 
 - Record storage, snapshot, parsing, projection, position lookup, and transport timings separately; visible layout belongs to frontends. Use deterministic edit traces and document test hardware. As an initial local target, a localized edit on the 1 MiB fixture, through to an updated presentation snapshot for the affected range, should take well under a 16 ms frame budget at the 95th percentile in release builds, leaving a frontend room for its own layout. Asynchronous language-server work is excluded. Remote acknowledgement timings include network delay and are reported separately.
@@ -1333,6 +1351,7 @@ Known limitations, accepted for now:
 - **org list items** can't be referenced on their own, because org doesn't allow affiliated keywords on items.
 - **Sub-block ranges and code symbols** have no durable identity. They need the reconciliation policy described in [Code and verbatim text](#code-and-verbatim-text).
 - **Tables and block quotes** can't be fragments until their parsers exist.
+- **Nested transclusions in presentations** show as their link line: a presentation expands only the transclusions written in the shown document, because those inside transcluded content belong to the target's file, and expanding them again could recurse without end. `TransclusionExpansion` still nests for callers that need the whole tree.
 - **Spans in transcluded content** are relative to the selected text, not the target file. Presentation snapshots show transcluded content unmapped and read-only; mapping it back to the target file, so it can be edited in place, isn't planned yet.
 - **Plain text, and code in languages without a known comment syntax,** have no stable ID; only path links reach them.
 - **Whole-file projections** are one block with one run, so a large text or code file is projected, styled, and presented as a whole on every revision. Phase K's measurements decide whether that needs splitting.
@@ -1340,8 +1359,9 @@ Known limitations, accepted for now:
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
 
-- durable recovery storage for unsaved edits
 - minimum deployment versions for dependencies
+
+Durable recovery storage was settled on 2026-12-03 (see [Milestone 7](#milestone-7-indexing-references-and-host-integration)): Squid exposes a recovery journal per open document and the host persists it.
 
 Postponed with Linux and Windows (see [Platform scope](#platform-scope-decided-2026-12-03)): the production transport and runtime, and any language migration. GUI toolkits are out of scope, since Squid has no frontends.
 

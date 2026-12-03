@@ -1,6 +1,10 @@
 import SquidCore
 
 /// The excerpt display mode: content shortened to a number of grapheme clusters of visible text.
+///
+/// Code and plain text keep their exact layout: they are cut only at line ends, so an excerpt
+/// never splits a line or touches its whitespace, and the line that exhausts the budget is
+/// kept whole.
 extension Workspace {
     /// `blocks` and their nested expansions shortened for `mode`. Only `.excerpt` shortens:
     /// with a length, visible text is cut after that many grapheme clusters, counting nested
@@ -39,10 +43,10 @@ extension Workspace {
                     paragraph.inlines = Self.truncated(paragraph.inlines, budget: &budget)
                     result.append(.paragraph(paragraph))
                 case .codeBlock(var codeBlock):
-                    codeBlock.text = Self.truncated(codeBlock.text, budget: &budget)
+                    codeBlock.text = Self.wholeLines(codeBlock.text, budget: &budget)
                     result.append(.codeBlock(codeBlock))
                 case .verbatim(var verbatim):
-                    verbatim.text = Self.truncated(verbatim.text, budget: &budget)
+                    verbatim.text = Self.wholeLines(verbatim.text, budget: &budget)
                     result.append(.verbatim(verbatim))
                 case .list(var list):
                     var items: [ListItem] = []
@@ -78,6 +82,17 @@ extension Workspace {
     /// keeps the remaining expansions aligned with their blocks.
     private static func dropExpansions(for blocks: [Block], from nested: inout ArraySlice<TransclusionExpansion>) -> Void {
         nested.removeFirst(Self.transclusions(in: blocks).count)
+    }
+
+    /// The lines of `text`, with their terminators, while budget remains; each line costs its
+    /// grapheme clusters, without the terminator.
+    private static func wholeLines(_ text: String, budget: inout Int) -> String {
+        var kept = ""
+        for line in SourceLine.split(text) where budget > 0 {
+            kept += line.text + line.terminator
+            budget -= line.text.count
+        }
+        return kept
     }
 
     private static func truncated(_ text: String, budget: inout Int) -> String {

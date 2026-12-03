@@ -45,8 +45,13 @@ struct PresentationBuilder {
             case .transclusion(let transclusion):
                 let link = RunDecoration.link(destination: transclusion.link.rawDestination, address: transclusion.link.address)
                 self.blocks.append(leaf(.transclusion, runs: Self.runs(transclusion.link.label, styles: style.inlines, origins: origin.inlines, decorations: [link])))
-                let content = Document(blocks: self.transclusions(transclusion))
-                self.add(content.blocks, styles: self.theme.resolve(content).blocks, origins: [], containers: containers + [.transclusion], isGenerated: true)
+                // A transclusion inside transcluded content belongs to the target's file, so
+                // the showing document can't resolve it; expanding it here could also recurse
+                // without end. It shows as its link line only.
+                if isGenerated == false {
+                    let content = Document(blocks: self.transclusions(transclusion))
+                    self.add(content.blocks, styles: self.theme.resolve(content).blocks, origins: [], containers: containers + [.transclusion], isGenerated: true)
+                }
             case .verbatim(let verbatim):
                 let run = PresentationRun(text: verbatim.text, textStyle: style.textStyle, origins: origin.text)
                 self.blocks.append(leaf(.verbatim, runs: [run]))

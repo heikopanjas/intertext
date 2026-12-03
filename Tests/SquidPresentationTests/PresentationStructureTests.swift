@@ -101,4 +101,15 @@ struct PresentationStructureTests {
         #expect(snapshot.blocks[3].runs[4].decorations == [.raw])
         #expect(snapshot.content == content)
     }
+
+    @Test
+    func transclusionsInsideTranscludedContentArentExpandedAgain() {
+        // Content that always transcludes itself would recurse without end.
+        let nested = Block.transclusion(TransclusionBlock(link: Link(rawDestination: "a.md", label: [.text("again")])))
+        let analyzer = DocumentAnalyzer(transclusions: { _ in return [nested] })
+        let snapshot = PresentationFixture.snapshot("[A](a.md) <!-- transclude -->\n", analyzer: analyzer)
+        #expect(snapshot.blocks.map(\.kind) == [.transclusion, .transclusion])
+        #expect(snapshot.blocks.map(\.isGenerated) == [false, true])
+        #expect(snapshot.blocks.last?.text == "again")
+    }
 }

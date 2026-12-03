@@ -24,7 +24,8 @@ public struct DocumentAnalyzer: Sendable {
     ///   - theme: The rules that style the presentation.
     ///   - languages: The languages to recognize; the built-in ones by default.
     ///   - transclusions: The blocks to show for a transclusion, such as a workspace's
-    ///     expansion of it; empty when the target is unavailable.
+    ///     expansion of it; empty when the target is unavailable. Transclusions inside
+    ///     those blocks show as their link line and aren't expanded again.
     public init(theme: Theme = Theme(), languages: LanguageTable = LanguageTable(), transclusions: @escaping @Sendable (TransclusionBlock) -> [Block] = { _ in return [] }) {
         self.theme = theme
         self.languages = languages

@@ -1,4 +1,5 @@
 import SquidCode
+import SquidCore
 import SquidMarkdown
 import SquidOrg
 
@@ -24,6 +25,28 @@ public enum ParsedSyntaxTree: Sendable, Equatable {
         }
     }
 
+    /// The format the tree was parsed in.
+    public var format: SourceFormat {
+        switch self {
+            case .org:
+                return .org
+            case .markdown:
+                return .markdown
+            case .text:
+                return .text
+            case .code:
+                return .code
+        }
+    }
+
+    /// The language identifier of a code file; `nil` for every other format.
+    public var language: String? {
+        if case .code(_, let language) = self {
+            return language.id
+        }
+        return nil
+    }
+
     /// Whether the file is org or Markdown: prose with links, which gets a provisional ID
     /// when it has none.
     var isProse: Bool {
@@ -39,8 +62,8 @@ public enum ParsedSyntaxTree: Sendable, Equatable {
         }
     }
 
-    /// Parses `source` in the same format as this tree.
-    func reparsed(_ source: String) -> ParsedSyntaxTree {
+    /// Parses `source` in the same format as this tree, such as a newer text of the same file.
+    public func reparsed(_ source: String) -> ParsedSyntaxTree {
         switch self {
             case .org:
                 return .org(OrgParser().syntaxTree(source))

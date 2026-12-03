@@ -276,16 +276,18 @@ Tasks: the `SquidLSP` target with lifecycle, capability negotiation, full and in
 
 Implements [Milestone 7](squid_software_design.md#milestone-7-indexing-references-and-host-integration).
 
-Open decision to settle first: durable recovery storage for unsaved edits (Known Open Issues).
+Open decision to settle first: durable recovery storage for unsaved edits (Known Open Issues). Settled 2026-12-03: Squid exposes a `Codable` recovery journal per open document (the base text's digest plus the edits since) and restores from it; the host decides where and when to persist it. Squid still never writes files.
 
 Tasks:
 
-- [ ] sessions feed the index: an edit updates the index incrementally through C's `update`
-- [ ] ID-insertion edits and move plans become transactions and change sets (F), applied through open sessions
-- [ ] host contracts: load and save, dirty state, savepoints, and external source replacement. The caller owns file access and watchers; external changes invalidate revisions
-- [ ] exact-layout excerpts for text and code transclusions
+- [x] sessions feed the index: an edit updates the index incrementally through C's `update`
+- [x] ID-insertion edits and move plans become transactions and change sets (F), applied through open sessions
+- [x] host contracts: load and save, dirty state, savepoints, and external source replacement. The caller owns file access and watchers; external changes invalidate revisions
+- [x] exact-layout excerpts for text and code transclusions
 
 Tests: deleted targets are reported; stale ranges are never used as current targets; save and load preserve source exactly; a concurrent external change is reported and never overwrites unsaved edits.
+
+Status: **done in v0.14.0** (2026-12-03). The new `SquidHost` target holds `LiveWorkspace`, which keeps a `Workspace` and an `EditingSession` together and maps URLs to `FileKey`s through named `WorkspaceRoot`s, the most specific first. Edits through it are journaled and wait in `pendingIndexUpdates` until `updateIndex()` reparses those documents, so the host decides when indexing runs. `changeSet(for:)` turns workspace edits into one `Transaction` per open document, at the revision the workspace indexed, and one `ClosedFileEdit` per closed file, at the disk version it indexed; a document edited since rejects its transaction as stale. The host reports disk content with `fileChanged(at:text:version:)` and `fileRemoved(at:)`, using its own `DiskVersion` tokens: a closed file is indexed, a clean open document reloads one minimal change, and a dirty one keeps its edits and gets a `DiskConflict` that `resolveConflict(in:keepingEdits:)` settles. `saveRequest(for:)` and `didSave(_:version:)` move the savepoint; `isDirty` compares with the saved text, so undoing back to it is clean. `RecoveryJournal` is `Codable`, verified by a SHA-256 digest of its base, and replayed by `open(_:text:version:recovering:)` as one undoable change. Code and plain text excerpts now keep whole lines. Also fixed: a presentation no longer expands transclusions inside transcluded content, which could recurse without end. 233 source files, 3125 regions, 7400 lines, all at 100% coverage.
 
 ## Phase K: Performance and delivery gates
 
@@ -305,5 +307,5 @@ Tasks:
 | Slug algorithm in full | C |
 | GitHub anchor behaviour with ID comments (manual check) | B, before relying on it in C |
 | Analysis invalidation strategy | G (settled 2026-12-03: full reanalysis per revision, newest result wins) |
-| Durable recovery storage | J |
+| Durable recovery storage | J (settled 2026-12-03: host-persisted `Codable` journal) |
 | Minimum dependency deployment versions | the first phase that adds a dependency |
