@@ -547,7 +547,7 @@ Two documents with the same ID, usually after a file was copied, each get a warn
 
 ### Heading identity
 
-Documents and headings share one ID namespace, as in org-id and org-roam. An `id:` link names either a document or a heading, and the index decides which. The duplicate rule covers the whole namespace: two headings, or a heading and a document, with the same ID get warnings and resolve as `ambiguousID`.
+Documents and headings share one ID namespace, as in org-id and org-roam. Fragments join the same namespace (see [Referenceable Fragments](#referenceable-fragments-and-quoted-inclusions)). An `id:` link names a document, a heading, or a fragment, and the index decides which. The duplicate rule covers the whole namespace: two headings, or a heading and a document, with the same ID get warnings and resolve as `ambiguousID`.
 
 org keeps a heading's ID in the property drawer directly under the heading line. Position tells it apart from the file-level drawer, which comes before the first heading:
 
@@ -593,7 +593,7 @@ These destinations are document links:
 
 | Form | org | Markdown |
 |---|---|---|
-| Path | `[[design.org]]`, `[[file:design.org][Design]]` | `[Design](design.md)` |
+| Path | `[[./design.org]]`, `[[file:design.org][Design]]` | `[Design](design.md)` |
 | ID | `[[id:3f2a9c1e-…][Design]]` | `[Design](id:3f2a9c1e-…)` |
 
 Resolution checks for `id:` and `file:` before the normalizer's rule that fills `Link.destination` for any destination with a URL scheme. Otherwise `id:` would become an external URL. Other schemes, such as `https:`, resolve to `.url`. Markdown paths are percent-decoded before lookup.
@@ -607,13 +607,18 @@ Path rules:
 
 `id:` links resolve across all roots. They are the only way to link into another root. There is no root-qualified path syntax, because other org and Markdown tools would not understand it.
 
-Anchors select a heading inside the target document:
+An org link without a type counts as a path only when it starts with `/`, `./`, or `../`, as in org itself. Otherwise org treats `[[design.org]]` as a search inside the current document, and so does Squid (see the anchor rules below).
+
+Anchors select a heading or a named block inside the target document:
 
 - Markdown `design.md#typography` matches a heading's GitHub-style slug
 - org `[[file:design.org::*Typography]]` matches a heading title exactly
 - org `[[file:design.org::#typography]]` matches a heading's `CUSTOM_ID` property
+- org `[[file:design.org::style-rules]]` matches a block's `#+NAME:` keyword
 
-If the document resolves but no heading matches the anchor, the link is unresolved with reason `anchorNotFound`. A matching anchor resolves to `.anchor(document, name)`. An `id:` link that names a heading resolves to `.section(document, HeadingID)` (see [Heading identity](#heading-identity)).
+An anchor without a path searches the linking document itself: Markdown `[Rules](#typography)`, and org `[[*Typography]]`, `[[#typography]]`, or `[[style-rules]]`. org's `#+NAME:` is a local, human-chosen label, often also used by Babel to refer to tables and source blocks. It is separate from the global fragment ID (see [Fragment ID syntax](#fragment-id-syntax)), and a block can have both.
+
+When several headings or blocks match, the first in document order wins, as in org. If the document resolves but nothing matches the anchor, the link is unresolved with reason `anchorNotFound`; Squid doesn't fall back to org's plain-text search. A matching anchor resolves to `.anchor(document, name)`. Like heading titles, a renamed `#+NAME:` breaks the anchor links that use it. An `id:` link that names a heading resolves to `.section(document, HeadingID)` (see [Heading identity](#heading-identity)).
 
 ### Link model
 
@@ -630,15 +635,21 @@ public struct HeadingID: Sendable, Hashable {
 public struct DocumentLink: Sendable, Equatable {
     public var source: DocumentID
     public var target: LinkTarget
+    public var kind: LinkKind
     public var label: String?
     public var span: SourceSpan?
+}
+
+public enum LinkKind: Sendable, Equatable {
+    case link
+    case quote
 }
 
 public enum LinkTarget: Sendable, Equatable {
     case document(DocumentID)
     /// A heading with a stable ID; the document is where it currently lives.
     case section(DocumentID, HeadingID)
-    /// A heading named by slug, title, or CUSTOM_ID.
+    /// A heading named by slug, title, or CUSTOM_ID, or an org block named by #+NAME.
     case anchor(DocumentID, String)
     case fragment(DocumentID, FragmentID)
     case url(URL)
@@ -696,28 +707,125 @@ Fragments are addressable semantic regions.
 Quotes are rendered references to those regions.
 ```
 
-For the planned extension, verbatim text ranges and LSP symbol regions can also be referenced or quoted. Extract quotations from authoritative source ranges so code indentation and line layout survive. The [LSP document symbol model](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.18/language/documentSymbol.md) supplies declaration and selection ranges, but neither ranges nor symbol names guarantee durable identity across edits.
+Everything in this section is planned. The current `SquidReferences` types are plain data.
 
-Keep temporary navigation locations separate from persistent `FragmentID` values. Durable code-fragment references need an identity and reconciliation policy before automatic updates can be promised; moved, renamed, or deleted symbols must not silently retarget a quotation. The current reference types provide model concepts, while resolution and durable identity reconciliation remain implementation work.
+### What a fragment is
 
-Example fragment identity:
+A fragment is one whole block: a paragraph, a list, a list item, a code block, a table, or a block quote. Headings are not fragments; they have their own identity (see [Heading identity](#heading-identity)). Ranges smaller than a block, such as a single sentence, are not fragments. Their boundaries move with every edit, and keeping them stable needs the reconciliation policy described below for code.
+
+Fragments use the same ID namespace as documents and headings, so `id:` links and quotes reach them the same way. The same rules apply as for headings:
+
+- IDs are assigned on demand, when someone creates a link or quote to the block through Squid
+- the ID moves with the block, also into another document, and `id:` links follow it
+- a duplicate ID anywhere in the namespace resolves as `ambiguousID`
+
+### Fragment ID syntax
+
+org keeps a fragment ID in an `#+ATTR_SQUID:` affiliated keyword on the line above the element. Affiliated keywords are standard org syntax: they attach to the next element, and exporters for other backends ignore them. The block's own content stays untouched.
+
+```org
+#+ATTR_SQUID: :id 5d1e8a2c-6f3b-4a7d-8e9c-1b2a3c4d5e6f
+Typography rules belong to the style engine, not the parser.
+
+#+ATTR_SQUID: :id 9b3f0c7a-2d4e-4f6a-8b1c-3e5d7f9a0b2c
+#+BEGIN_SRC swift
+let x = 1
+#+END_SRC
+```
+
+org doesn't allow affiliated keywords on individual list items, so org list items are not addressable on their own. A whole org list is.
+
+An org block can also carry a `#+NAME:` label. That label is a local anchor, reached with `[[file:design.org::style-rules]]` (see [Link syntax and resolution](#link-syntax-and-resolution)); the `:id` is the global identity. A block can have both, and quotes can use either.
+
+Markdown uses the same `<!-- id: … -->` comment as headings:
+
+- inside a paragraph or list item's text, usually at the end of its last line; it belongs to the innermost paragraph or list item containing it, and moves with that block
+- on its own line directly above a block, with no blank line between; this is the form for fenced and indented code, tables, block quotes, and whole lists, whose content can't hold the comment
+
+````markdown
+Typography rules belong to the style engine. <!-- id: 5d1e8a2c-6f3b-4a7d-8e9c-1b2a3c4d5e6f -->
+
+- first point
+- second point <!-- id: 7a2b9c1d-3e4f-4a5b-8c6d-7e8f9a0b1c2d -->
+
+<!-- id: 9b3f0c7a-2d4e-4f6a-8b1c-3e5d7f9a0b2c -->
+```swift
+let x = 1
+```
+````
+
+The parsers keep the keyword and comments byte-exact in the syntax tree. `Normalizer` removes them from the content and stores the ID in an `id: String?` field on each addressable block type, the same way `Heading.id` works.
+
+Obsidian's `^id` block marker was rejected. Every renderer other than Obsidian shows it as text, and Obsidian expects short file-local tokens, not global UUIDs.
+
+### Quote syntax
+
+org uses the `#+TRANSCLUDE:` keyword of the org-transclusion package, which does the same job in Emacs. Squid files then work in org-transclusion setups, and org-transclusion files work in Squid. Other org tools ignore the keyword line.
+
+```org
+#+TRANSCLUDE: [[id:5d1e8a2c-6f3b-4a7d-8e9c-1b2a3c4d5e6f][Typography rule]]
+#+TRANSCLUDE: [[file:design.org::*Typography]] :only-contents :lines 3-5
+```
+
+Markdown writes a quote as a paragraph that holds one link followed by a `<!-- quote -->` comment. GitHub and other renderers show a working link, so the file still reads correctly outside Squid.
+
+```markdown
+[Typography](design.md#typography) <!-- quote -->
+
+[Typography rule](id:5d1e8a2c-6f3b-4a7d-8e9c-1b2a3c4d5e6f) <!-- quote excerpt 200 -->
+```
+
+The link inside a quote follows the normal [link resolution](#link-syntax-and-resolution) rules. A quote can target:
+
+- a whole document
+- a heading, by ID or anchor; the quote includes the heading's subtree
+- a fragment
+
+A quote of an external URL is not expanded. It renders as a plain link with a warning diagnostic.
+
+### Quote options
+
+The style engine picks the default display mode for each target kind. A quote may override it in the source:
+
+| Option | org | Markdown |
+|---|---|---|
+| display mode | `:squid-display inline`, `block-quote`, `excerpt 200`, or `full` | `<!-- quote inline -->`, `block-quote`, `excerpt 200`, or `full` |
+| omit the target heading's own line | `:only-contents` | `<!-- quote only-contents -->` |
+| restrict to lines of the quoted content | `:lines 3-5` | `<!-- quote lines 3-5 -->` |
+
+`:only-contents` and `:lines` keep their org-transclusion meaning. The display option carries a `squid-` prefix in org so it can't collide with a future org-transclusion option. Squid keeps other org-transclusion options in the syntax tree and ignores them.
+
+### Quote behaviour
+
+Quotes are always live. The file stores only the reference, and Squid renders the target's current content every time. Squid extracts the content from the target's authoritative source range, so code indentation and line layout survive, and styles it with the theme of the document that shows the quote. A quote whose target doesn't resolve renders as a broken reference with its unresolved reason. Squid keeps no copy of quoted content, neither in the file nor in the index.
+
+A rendered quote is read-only. Editing quoted text means navigating to the source, which is one action. This keeps every edit transaction inside one document. In the presentation model, quoted content is generated content with no source mapping in the quoting document (see Milestone 4).
+
+Quotes inside quoted content expand too, up to a fixed depth that the caller can configure. Past that depth, or when Squid detects a cycle (A quotes B, which quotes A), the inner quote renders as a plain link and gets a warning diagnostic.
+
+Quotes count as references to their target. They appear in backlinks next to links, marked as quotes.
+
+### Quote model
 
 ```swift
 public struct FragmentID: Sendable, Hashable {
     public let rawValue: String
 }
-```
 
-Reference targets use the same `LinkTarget` as document links (see [Link model](#link-model)), so a quote and a link to the same section resolve the same way and appear in the same backlinks.
-
-Quoted inclusions:
-
-```swift
 public struct QuotedReference: Sendable, Equatable {
     public var target: LinkTarget
-    public var displayMode: QuoteDisplayMode
+    /// `nil` lets the style engine decide.
+    public var displayMode: QuoteDisplayMode?
+    public var selection: QuoteSelection
     public var citation: CitationStyle?
-    public var span: SourceSpan
+    public var span: SourceSpan?
+}
+
+public struct QuoteSelection: Sendable, Equatable {
+    /// org-transclusion's `:only-contents`.
+    public var omitsHeadingLine: Bool
+    /// 1-based lines of the quoted content.
+    public var lines: ClosedRange<Int>?
 }
 
 public enum QuoteDisplayMode: Sendable, Equatable {
@@ -728,25 +836,13 @@ public enum QuoteDisplayMode: Sendable, Equatable {
 }
 ```
 
-Possible future source syntax:
+Quotes and links share `LinkTarget` (see [Link model](#link-model)). `DocumentLink` gains a `kind` that says whether a reference is a link or a quote, so backlinks can tell them apart.
 
-```markdown
-> ![[Design Notes#Typography]]
-```
+### Code and verbatim text
 
-```org
-#+QUOTE: [[Design Notes#Typography]]
-```
+For the planned extension, verbatim text ranges and LSP symbol regions can also be referenced or quoted. Extract quotations from authoritative source ranges so code indentation and line layout survive. The [LSP document symbol model](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.18/language/documentSymbol.md) supplies declaration and selection ranges, but neither ranges nor symbol names guarantee durable identity across edits.
 
-Possible behavior:
-
-- reference another document
-- quote a section
-- embed an excerpt
-- show backlinks
-- navigate to source
-- update quoted content when source changes
-- detect broken references
+Keep temporary navigation locations separate from persistent `FragmentID` values. Durable code-fragment references need an identity and reconciliation policy before automatic updates can be promised; moved, renamed, or deleted symbols must not silently retarget a quotation. A whole code block with a fragment ID is an ordinary fragment and needs none of this.
 
 This gives Squid some Roam-like reuse capability without making block references the foundation of the editor.
 
@@ -865,11 +961,11 @@ These may influence features, but they should not define the core architecture.
 
 ### Phase 6: References and quotes
 
-- fragment IDs
-- section IDs
-- quoted references
-- quote display modes
-- reference resolution
+- fragment IDs: org `#+ATTR_SQUID: :id`, Markdown `<!-- id: … -->`, stored as `id` on addressable blocks
+- `#+TRANSCLUDE:` and Markdown `<!-- quote -->` parsing, with display and selection options
+- quote resolution, live rendering from source ranges, and broken-reference reporting
+- nested quote expansion with a depth limit and cycle detection
+- quotes in backlinks via `LinkKind`
 
 ### Phase 7: Editor integration
 

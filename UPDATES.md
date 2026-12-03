@@ -4,6 +4,39 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.5.0, 10:00 CET, org named blocks as anchors)
+
+- org `::name` search options now match a block's `#+NAME:` keyword and resolve to
+  `.anchor`, next to `::*Title` and `::#custom-id`; `#+NAME:` stays a local label, separate
+  from the global fragment id, and a block can have both
+- anchors without a path search the linking document (markdown `#slug`, org `[[name]]`)
+- corrected the 09:17 link rules: an untyped org link is a path only when it starts with
+  `/`, `./`, or `../`, matching org; `[[design.org]]` is a search in the current document
+- several matches resolve to the first in document order, as in org; no fallback to org's
+  plain-text search
+- rationale: standard org links and org-transclusion already target named blocks, and the
+  bare-path rule contradicted org's own link semantics
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
+### 2026-12-03 (v0.5.0, 09:57 CET, fragments and quotes design)
+
+- rewrote "Referenceable Fragments and Quoted Inclusions" in the design doc; it had model
+  types and placeholder syntax but no identity, syntax, or behaviour rules
+- a fragment is one whole block; sub-block ranges are out because their boundaries drift
+  without a reconciliation policy
+- fragment ids join the document and heading namespace and are assigned on demand
+- org fragment ids use the `#+ATTR_SQUID: :id` affiliated keyword, which org exporters
+  ignore; org list items are not individually addressable as a result
+- markdown fragment ids reuse the heading comment, inside paragraph or list item text or
+  on its own line above a block; obsidian `^id` rejected because other renderers show it
+- quotes use org-transclusion's `#+TRANSCLUDE:` in org for compatibility, and a link plus
+  `<!-- quote -->` in markdown so other renderers still show a working link
+- quotes are live and read-only, the style engine chooses the display mode unless the
+  quote overrides it, and nested quotes expand to a depth limit with cycle detection
+- added `QuoteSelection`, an optional `displayMode`, and `LinkKind` so backlinks mark quotes
+- rationale: settled with the maintainer as the follow-up to the link design
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
 ### 2026-12-03 (v0.5.0, 09:47 CET, heading identity for links)
 
 - documents and headings share one id namespace, matching org-id and org-roam, so

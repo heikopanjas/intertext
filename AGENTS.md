@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 09:47 CET (v0.5.0)
+**Last updated:** 2026-12-03 10:00 CET (v0.5.0)
 
 <!-- {preamble} -->
 
@@ -167,7 +167,21 @@ testing, and concurrency skills) live in `.claude/skills/`.
   heading `:PROPERTIES:` drawer; Markdown `<!-- id: … -->` at the end of the heading line,
   removed from the title into `Heading.id`). Heading IDs are assigned only when Squid
   creates a link to the heading. `id:` links follow a heading across documents; anchor
-  links (`#slug`, `::*Title`, `::#custom-id`) resolve to `.anchor` and break on rename
+  links (`#slug`, `::*Title`, `::#custom-id`, and `::name` for org `#+NAME:` blocks)
+  resolve to `.anchor` and break on rename; the first match in document order wins, with
+  no plain-text search fallback. An anchor without a path searches the linking document.
+  As in org, an untyped org link is a path only when it starts with `/`, `./`, or `../`
+- **Planned fragments and quotes** (design settled 2026-12-03, see "Referenceable Fragments
+  and Quoted Inclusions" in `Docs/squid_software_design.md`): a fragment is one whole block
+  (paragraph, list, list item, code block, table, block quote), never a sub-block range.
+  Fragment IDs join the shared ID namespace and are assigned on demand. org: affiliated
+  keyword `#+ATTR_SQUID: :id` above the element (org list items are not addressable on
+  their own). Markdown: `<!-- id: … -->` inside a paragraph or list item, or on its own
+  line directly above any block. Quotes use org-transclusion's `#+TRANSCLUDE:` in org and
+  a link followed by `<!-- quote … -->` in Markdown. Quotes are always live (no stored
+  copy), read-only where shown, styled by the showing document's theme, and expand nested
+  quotes up to a depth limit with cycle detection. The style engine picks the display mode
+  unless the quote overrides it
 - **Source syntax ≠ document meaning ≠ visual appearance:** never let a parser hardcode font,
   size, weight, or spacing; the semantic model describes structure, the style engine decides
   rendering
