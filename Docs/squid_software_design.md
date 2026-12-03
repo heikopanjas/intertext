@@ -112,11 +112,12 @@ Squid/
     SquidIndex/
       DocumentIndex.swift
       DocumentLink.swift
+      LinkTarget.swift
+      HeadingID.swift
+      FragmentID.swift
 
     SquidReferences/
-      FragmentID.swift
       QuotedReference.swift
-      ReferenceTarget.swift
 
     SquidEditor/
       EditorModel.swift
@@ -505,50 +506,6 @@ Documents can link to other documents.
 Squid understands those links structurally.
 ```
 
-Example model:
-
-```swift
-public struct DocumentID: Sendable, Hashable {
-    public let rawValue: String
-}
-
-public struct DocumentLink: Sendable, Equatable {
-    public var source: DocumentID
-    public var target: LinkTarget
-    public var label: String?
-    public var span: SourceSpan
-}
-
-public enum LinkTarget: Sendable, Equatable {
-    case document(DocumentID)
-    case path(String)
-    case url(URL)
-    case unresolved(String)
-}
-```
-
-Markdown example:
-
-```markdown
-[Design Notes](design.md)
-```
-
-org-mode example:
-
-```org
-[[design.org][Design Notes]]
-```
-
-Document index:
-
-```swift
-public struct DocumentIndex: Sendable {
-    public var documentsByID: [DocumentID: DocumentSummary]
-    public var linksBySource: [DocumentID: [DocumentLink]]
-    public var linksByTarget: [DocumentID: [DocumentLink]]
-}
-```
-
 This enables:
 
 - opening linked documents
@@ -556,7 +513,168 @@ This enables:
 - detecting broken links
 - renaming or moving documents safely
 
-General text and source files should participate in document identity and indexing through the same shared source-document model. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships. The current index types are data structures; automatic indexing and resolution still require implementation.
+Everything in this section is planned. The current `SquidIndex` types are plain data, and nothing yet turns a parsed `Link` into a `DocumentLink`. The model below replaces the current `LinkTarget` and `SquidReferences/ReferenceTarget.swift` when it is implemented.
+
+### Document identity
+
+A document's identity is a stable ID stored in the document itself. Rename and move change a document's path but not its ID. The index uses paths only to look up IDs.
+
+org keeps the ID in a file-level property drawer before the first heading. org-id and org-roam use the same place, so org's own `id:` links keep working:
+
+```org
+:PROPERTIES:
+:ID: 3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47
+:END:
+#+TITLE: Design Notes
+```
+
+Markdown keeps it in YAML front matter:
+
+```markdown
+---
+id: 3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47
+---
+# Design Notes
+```
+
+Both need property drawer and front matter parsing, which is not yet implemented.
+
+Any non-empty string is a valid ID. Squid generates new IDs as UUIDs.
+
+When the index finds a document without an ID, it generates one and emits an edit that inserts it into that document. The host applies the edit without asking the user. Squid never writes files itself; load and save belong to the host (see Milestone 7). Until the host applies the edit, the index uses the generated ID.
+
+Two documents with the same ID, usually after a file was copied, each get a warning diagnostic, and `id:` links to that ID resolve as `ambiguousID`. Squid reassigns neither ID, because it can't tell which file is the copy.
+
+### Heading identity
+
+Documents and headings share one ID namespace, as in org-id and org-roam. An `id:` link names either a document or a heading, and the index decides which. The duplicate rule covers the whole namespace: two headings, or a heading and a document, with the same ID get warnings and resolve as `ambiguousID`.
+
+org keeps a heading's ID in the property drawer directly under the heading line. Position tells it apart from the file-level drawer, which comes before the first heading:
+
+```org
+* Typography
+:PROPERTIES:
+:ID: 8c47e1d2-5a3b-4f6e-9d0c-7b2a1e4f3c58
+:END:
+```
+
+Markdown keeps it in an HTML comment at the end of the heading line:
+
+```markdown
+## Typography <!-- id: 8c47e1d2-5a3b-4f6e-9d0c-7b2a1e4f3c58 -->
+```
+
+GitHub, pandoc, and other CommonMark renderers treat the comment as raw HTML and don't display it. It sits on the heading's own line, so it moves with the heading when someone cuts and pastes or refiles it, and it works for ATX and setext headings. Pandoc attributes like `{#intro}` stay anchors. They are short local names by convention, and as global IDs, `{#intro}` in ten files would collide. A pandoc attribute with a custom key was rejected because GitHub and plain CommonMark show it as heading text.
+
+The Markdown heading parser recognizes the comment only at the end of a heading line, and the syntax tree keeps it byte-exact. `Normalizer` removes it from the title and stores the ID in a new `Heading.id: String?` field. org's heading drawer fills the same field, so nothing after normalization depends on the source format. Slugs for `#` anchors come from the title without the comment, so adding an ID never changes a heading's anchor. GitHub's own anchor generation is believed to ignore the comment too; verify before relying on it.
+
+Unlike document IDs, heading IDs are assigned on demand. Squid adds one only when someone creates a link to that heading through Squid, the way org's `org-id-get-create` does when storing a link. Giving every heading an ID would put a drawer or comment under every heading in every file. The new ID is a UUID, inserted by the same edit that creates the link.
+
+A heading keeps its ID when it moves to another document, and `id:` links follow it: the index re-resolves them to the heading's new document. A heading without an ID can still be linked by anchor. Anchor links name a heading by title or slug, so renaming the heading breaks them, and they show up in the broken-link report. That is intended, since an anchor is a name, not an identity.
+
+Both formats need heading-level parsing, which is not yet implemented: org property drawers under headings, and the Markdown heading comment.
+
+### Workspace roots
+
+The caller supplies one or more named roots:
+
+```swift
+public struct WorkspaceRoot: Sendable, Hashable {
+    public var name: String
+    public var location: URL
+}
+```
+
+The index maps a root plus a root-relative path to a `DocumentID`. The ID itself has no root component.
+
+### Link syntax and resolution
+
+These destinations are document links:
+
+| Form | org | Markdown |
+|---|---|---|
+| Path | `[[design.org]]`, `[[file:design.org][Design]]` | `[Design](design.md)` |
+| ID | `[[id:3f2a9c1e-…][Design]]` | `[Design](id:3f2a9c1e-…)` |
+
+Resolution checks for `id:` and `file:` before the normalizer's rule that fills `Link.destination` for any destination with a URL scheme. Otherwise `id:` would become an external URL. Other schemes, such as `https:`, resolve to `.url`. Markdown paths are percent-decoded before lookup.
+
+Path rules:
+
+- a relative path resolves against the linking document's directory
+- a leading `/` means the top of the linking document's root
+- the extension must be written; Squid does not try `.org` or `.md`
+- a path resolves only inside the linking document's root; one that leaves the root is unresolved with reason `outsideRoot`
+
+`id:` links resolve across all roots. They are the only way to link into another root. There is no root-qualified path syntax, because other org and Markdown tools would not understand it.
+
+Anchors select a heading inside the target document:
+
+- Markdown `design.md#typography` matches a heading's GitHub-style slug
+- org `[[file:design.org::*Typography]]` matches a heading title exactly
+- org `[[file:design.org::#typography]]` matches a heading's `CUSTOM_ID` property
+
+If the document resolves but no heading matches the anchor, the link is unresolved with reason `anchorNotFound`. A matching anchor resolves to `.anchor(document, name)`. An `id:` link that names a heading resolves to `.section(document, HeadingID)` (see [Heading identity](#heading-identity)).
+
+### Link model
+
+```swift
+public struct DocumentID: Sendable, Hashable {
+    public let rawValue: String
+}
+
+/// A heading's stable in-file ID. Headings reached only by anchor have none.
+public struct HeadingID: Sendable, Hashable {
+    public let rawValue: String
+}
+
+public struct DocumentLink: Sendable, Equatable {
+    public var source: DocumentID
+    public var target: LinkTarget
+    public var label: String?
+    public var span: SourceSpan?
+}
+
+public enum LinkTarget: Sendable, Equatable {
+    case document(DocumentID)
+    /// A heading with a stable ID; the document is where it currently lives.
+    case section(DocumentID, HeadingID)
+    /// A heading named by slug, title, or CUSTOM_ID.
+    case anchor(DocumentID, String)
+    case fragment(DocumentID, FragmentID)
+    case url(URL)
+    case unresolved(raw: String, reason: UnresolvedReason)
+}
+
+public enum UnresolvedReason: Sendable, Equatable {
+    case notFound
+    case ambiguousID
+    case anchorNotFound
+    case outsideRoot
+}
+```
+
+Links and quoted references share this one target type. It lives in `SquidIndex`, and `HeadingID` and `FragmentID` move there from `SquidReferences`. `ReferenceTarget` goes away; `QuotedReference` uses `LinkTarget`. The current `path` case goes away too, since a path either resolves to a document or ends up unresolved. `FragmentID` stays reserved for regions that aren't headings, such as paragraphs, list items, and code ranges. This breaks the public API, which is acceptable before 1.0 and needs a MINOR version bump.
+
+### Document index
+
+```swift
+public struct DocumentIndex: Sendable {
+    public var documentsByID: [DocumentID: DocumentSummary]
+    public var linksBySource: [DocumentID: [DocumentLink]]
+    public var linksByTarget: [DocumentID: [DocumentLink]]
+    public var unresolvedLinksBySource: [DocumentID: [DocumentLink]]
+}
+```
+
+The index updates one document at a time. An update replaces that document's outgoing links and its path and ID entries, so it costs time proportional to that document's links, not to the workspace. A full rebuild runs the same update for every document.
+
+`linksByTarget` holds resolved links keyed by target document, so backlinks are a single lookup. Backlinks to a heading are the links that carry its `HeadingID`, plus `.anchor` links whose name currently matches it. Unresolved links have no target document, so they live in `unresolvedLinksBySource`, which is also the broken-link report. When a new document or ID appears, the index re-resolves the unresolved links that name its path or ID. It needs a lookup from those names to the links, so it doesn't scan every broken link.
+
+### Rename and move
+
+A rename or move changes a document's path, not its ID, so `id:` links keep working. For path links, Squid computes one edit transaction per affected document, rewriting each link to the new location. Moving a document to another directory also changes what its own relative links resolve against, so those links are part of the same set of edits. The host shows the edits and applies them only after the user confirms. If the user declines, the affected links become unresolved with reason `notFound`.
+
+General text and source files should participate in document identity and indexing through the same shared source-document model. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
 
 ## Referenceable Fragments and Quoted Inclusions
 
@@ -590,23 +708,13 @@ public struct FragmentID: Sendable, Hashable {
 }
 ```
 
-Reference targets:
-
-```swift
-public enum ReferenceTarget: Sendable, Equatable {
-    case document(DocumentID)
-    case section(DocumentID, HeadingID)
-    case fragment(DocumentID, FragmentID)
-    case url(URL)
-    case unresolved(String)
-}
-```
+Reference targets use the same `LinkTarget` as document links (see [Link model](#link-model)), so a quote and a link to the same section resolve the same way and appear in the same backlinks.
 
 Quoted inclusions:
 
 ```swift
 public struct QuotedReference: Sendable, Equatable {
-    public var target: ReferenceTarget
+    public var target: LinkTarget
     public var displayMode: QuoteDisplayMode
     public var citation: CitationStyle?
     public var span: SourceSpan
@@ -745,11 +853,15 @@ These may influence features, but they should not define the core architecture.
 
 ### Phase 5: Document index
 
-- document identity
+- org property drawers (file and heading level), Markdown front matter, and Markdown heading ID comments, needed for stable IDs
+- stable document IDs, with ID-insertion edits for documents that lack one
+- heading IDs in the shared namespace, assigned when Squid creates a link to the heading
+- workspace roots and path, `id:`, and anchor resolution
 - document summaries
 - outgoing links
 - backlinks
-- broken links
+- broken links, with an unresolved reason
+- link-rewriting edits for rename and move
 
 ### Phase 6: References and quotes
 
@@ -907,6 +1019,7 @@ Acceptance: Unicode coordinates, delayed replies, server crashes, and unsupporte
 ### Milestone 7: Indexing, references, and host integration
 
 - Build actual index update and resolution services over current analysis; keep code-symbol relationships separate from org/Markdown document links. Update derived indexes after edits and document identity changes.
+- Deliver ID-insertion and rename/move link edits as transactions through the host. The host applies ID insertions without prompting and applies link rewrites only after the user confirms (see [Cross-Document Links](#cross-document-links)).
 - Support source-based text/code excerpts with exact layout. Persistent symbol references require explicit fragment identity and reconciliation; changed or missing targets remain unresolved rather than silently moving to another symbol.
 - Define host contracts for load/save, savepoint/dirty state, and external source replacement. The backend host owns workspace file access, encoding policy, atomic file writes, and filesystem watchers; frontends own file dialogs and clipboard. File dialogs address the backend workspace when processes run on different machines. External replacement invalidates revisions and analysis through the shared session.
 

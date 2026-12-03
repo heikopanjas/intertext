@@ -4,6 +4,41 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.5.0, 09:47 CET, heading identity for links)
+
+- documents and headings share one id namespace, matching org-id and org-roam, so
+  heading-level `id:` links in existing org collections resolve instead of breaking
+- org heading ids live in the heading's property drawer; markdown heading ids live in an
+  html comment at the end of the heading line, which renderers hide and which moves with
+  the heading; `Normalizer` strips it into a new `Heading.id`
+- rejected pandoc `{#…}` anchors as global ids (short local names collide across files)
+  and custom-key attributes (github shows them as heading text)
+- heading ids are assigned only when squid creates a link to the heading, so files don't
+  get an id under every heading; document ids stay automatic
+- `HeadingID` now means a stable id only; added `LinkTarget.anchor` for headings named by
+  slug, title, or custom id, which break on rename by design
+- rationale: closes the open question left by the 09:17 link design entry
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
+### 2026-12-03 (v0.5.0, 09:17 CET, cross-document link design)
+
+- rewrote "Cross-Document Links" in the design doc; the section had goals and example
+  types but no rules for identity, resolution, scope, or rename
+- identity is a stable in-file ID (org `:ID:` property drawer, Markdown front matter `id`),
+  not the path, so rename and move keep `id:` links intact; org placement matches org-id
+  and org-roam
+- documents without an ID get a generated UUID through an insertion edit the host applies
+  without prompting; duplicate IDs warn and resolve as `ambiguousID`
+- path links resolve exactly as written, relative to the linking document and only within
+  its root; `id:` links cross the caller-supplied workspace roots
+- merged `LinkTarget` and `ReferenceTarget` into one `LinkTarget` in `SquidIndex` with
+  section, fragment, and reasoned unresolved cases; dropped the `path` case
+- rename/move yields link-rewriting transactions applied after user confirmation
+- the index updates per document and keeps unresolved links as the broken-link report
+- rationale: settled with the maintainer so implementation can start; all of this is
+  planned, and stable IDs need property drawer and front matter parsing first
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
 ### 2026-12-02 (v0.5.0, 08:59 CET, post-release version bump rule)
 
 - added a post-release step to the `AGENTS.md` release process: before every commit on

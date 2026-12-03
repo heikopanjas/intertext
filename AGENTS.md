@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-02 08:59 CET (v0.5.0)
+**Last updated:** 2026-12-03 09:47 CET (v0.5.0)
 
 <!-- {preamble} -->
 
@@ -153,6 +153,21 @@ testing, and concurrency skills) live in `.claude/skills/`.
   columns or silently round external ranges to character boundaries. Prevent stale analysis
   from replacing current annotations. Temporary symbol ranges do not provide persistent
   fragment identity; durable references require a separate reconciliation policy.
+- **Planned cross-document links** (design settled 2026-12-03, see "Cross-Document Links" in
+  `Docs/squid_software_design.md`): a document's identity is a stable ID stored in the file
+  (org file-level `:PROPERTIES:` drawer `:ID:`, Markdown front matter `id`); paths are only
+  a lookup key. The index generates a UUID for a document without one and emits an
+  insertion edit that the host applies without prompting. Squid never writes files itself.
+  Path links resolve against the linking document's directory, exactly as written, and
+  only inside its own workspace root; `id:` links resolve across all caller-supplied roots.
+  Duplicate IDs produce warnings and `ambiguousID`, never automatic reassignment. One
+  `LinkTarget` in `SquidIndex` serves links and quoted references; `ReferenceTarget` and
+  the `path` case go away. Rename/move produces link-rewriting transactions that the host
+  applies only after the user confirms. Headings share the document ID namespace (org
+  heading `:PROPERTIES:` drawer; Markdown `<!-- id: … -->` at the end of the heading line,
+  removed from the title into `Heading.id`). Heading IDs are assigned only when Squid
+  creates a link to the heading. `id:` links follow a heading across documents; anchor
+  links (`#slug`, `::*Title`, `::#custom-id`) resolve to `.anchor` and break on rename
 - **Source syntax ≠ document meaning ≠ visual appearance:** never let a parser hardcode font,
   size, weight, or spacing; the semantic model describes structure, the style engine decides
   rendering
