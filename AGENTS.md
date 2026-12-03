@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 10:00 CET (v0.5.0)
+**Last updated:** 2026-12-03 10:14 CET (v0.5.0)
 
 <!-- {preamble} -->
 
@@ -19,27 +19,32 @@ source documents into a loss-preserving syntax tree and a normalized semantic do
 that can power a highly customizable, typography-aware editor. It is not a Markdown editor,
 an org-mode clone, or a graph-note app — its differentiators are source fidelity, precise
 typography as user-controlled style rules (not parser-hardcoded), cross-document linking, and
-referenceable/quotable fragments. See `Docs/squid_software_design.md` for the full design.
+referenceable fragments that other documents can transclude. See `Docs/squid_software_design.md` for the full design.
 
 The planned engine extension supports verbatim general text and standalone source code with
 optional LSP analysis. These capabilities are architecture targets, not yet implemented.
 
 The intended editor foundation is shared by terminal and graphical frontends. The staged
 implementation plan in `Docs/squid_software_design.md` uses Swift as the proposed default,
-with Linux build/test validation first, followed by shared editing and separate frontend proofs.
+starting with shared editing (Milestone 2) and followed by terminal and graphical frontend
+proofs, both on macOS.
 
 For resuming the editor/platform/IPC work, read
 [`Docs/editor_foundation_handoff.md`](Docs/editor_foundation_handoff.md). It records the
-2026-10-14 findings, the current repository state, validation limits, pending Windows plan
-integration, and continuation steps; its dated dependency observations are not platform
-support guarantees.
+2026-10-14 findings, the current repository state, validation limits, and continuation
+steps; its dated dependency observations are not platform support guarantees. Its Linux,
+Windows, and transport findings are kept for when that postponed work resumes.
 
 ## Technology Stack
 
 - **Language:** Swift 6 (`swiftLanguageModes: [.v6]`)
 - **Platform:** macOS 14+
-- **Planned portability:** shared engine and terminal frontend on Linux; graphical proof on
-  macOS. Linux support is unverified until native builds and runtime tests pass.
+- **Platform scope:** macOS only. Linux and Windows are postponed (decided 2026-12-03)
+  because the typography requirements may not be met easily on other platforms' text
+  stacks; they must be proven on macOS first. Engine targets still use only the Swift
+  standard library and Foundation, with AppKit, TextKit, and Core Text confined to frontend
+  and rendering adapters, so portability can be revisited. See "Platform scope" in
+  `Docs/squid_software_design.md`
 - **Package Manager:** Swift Package Manager (`Package.swift`)
 - **Version:** tracked in `VERSION` at the repo root (see Semantic Versioning below)
 - **Testing:** swift-testing, one test target per source target (8 of each as of v0.2.0) — see
@@ -130,14 +135,19 @@ testing, and concurrency skills) live in `.claude/skills/`.
 - **Future cross-machine communication and performance:** keep session contracts asynchronous,
   versioned, and serializable, with source revisions, transaction acknowledgements, and
   resynchronization. Frontend layout and interaction must not depend on synchronous RPCs.
-  Evaluate gRPC, binary TCP, and local shared-memory-capable messaging against the same
-  workload on macOS/Linux/Windows before choosing a runtime; shared memory is optional,
-  and transport selection is separate from the engine language. Resolve files and language
-  services in the backend workspace when the frontend runs on another machine.
-- **Planned delivery sequence:** prove Linux compatibility, then source storage, editing
-  sessions, mapped presentation, and terminal/macOS graphical examples before optional LSP
-  analysis and reference services. New shared targets (`SquidText`, `SquidPresentation`,
-  `SquidLSP`) remain proposals until implemented with matching test targets. Preserve
+  The transport evaluation (gRPC, binary TCP, shared-memory-capable messaging) is
+  postponed with Linux and Windows; the engine runs in-process until then. Transport
+  selection stays separate from the engine language. Resolve files and language services
+  in the backend workspace when the frontend runs on another machine.
+- **Planned delivery sequence:** two tracks (decided 2026-12-03). The engine track comes
+  first: Phase 4 style resolution, then Phase 5 index and links (starting with org
+  property drawers and Markdown front matter), then Phase 6 fragments and transclusion.
+  The editor track follows: Milestone 2 source storage, then editing sessions, mapped
+  presentation, and the terminal and graphical examples, both on macOS, then optional LSP
+  analysis. Milestone 7 connects the engine's index and transclusion services to live
+  sessions and the host. Milestone 1 (Linux compatibility) is postponed. New shared
+  targets (`SquidText`, `SquidPresentation`, `SquidLSP`) remain proposals until
+  implemented with matching test targets. Preserve
   current APIs where possible; prefer measured platform fixes over a language rewrite.
 - **Planned text/code architecture:** retain authoritative source text, format/language
   identity, URI, and revision independently of semantic projections. General text stays
@@ -161,7 +171,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   Path links resolve against the linking document's directory, exactly as written, and
   only inside its own workspace root; `id:` links resolve across all caller-supplied roots.
   Duplicate IDs produce warnings and `ambiguousID`, never automatic reassignment. One
-  `LinkTarget` in `SquidIndex` serves links and quoted references; `ReferenceTarget` and
+  `LinkTarget` in `SquidIndex` serves links and transclusions; `ReferenceTarget` and
   the `path` case go away. Rename/move produces link-rewriting transactions that the host
   applies only after the user confirms. Headings share the document ID namespace (org
   heading `:PROPERTIES:` drawer; Markdown `<!-- id: … -->` at the end of the heading line,
@@ -171,17 +181,18 @@ testing, and concurrency skills) live in `.claude/skills/`.
   resolve to `.anchor` and break on rename; the first match in document order wins, with
   no plain-text search fallback. An anchor without a path searches the linking document.
   As in org, an untyped org link is a path only when it starts with `/`, `./`, or `../`
-- **Planned fragments and quotes** (design settled 2026-12-03, see "Referenceable Fragments
-  and Quoted Inclusions" in `Docs/squid_software_design.md`): a fragment is one whole block
+- **Planned fragments and transclusion** (design settled 2026-12-03, see "Referenceable
+  Fragments and Transclusion" in `Docs/squid_software_design.md`): a fragment is one whole block
   (paragraph, list, list item, code block, table, block quote), never a sub-block range.
   Fragment IDs join the shared ID namespace and are assigned on demand. org: affiliated
   keyword `#+ATTR_SQUID: :id` above the element (org list items are not addressable on
   their own). Markdown: `<!-- id: … -->` inside a paragraph or list item, or on its own
-  line directly above any block. Quotes use org-transclusion's `#+TRANSCLUDE:` in org and
-  a link followed by `<!-- quote … -->` in Markdown. Quotes are always live (no stored
-  copy), read-only where shown, styled by the showing document's theme, and expand nested
-  quotes up to a depth limit with cycle detection. The style engine picks the display mode
-  unless the quote overrides it
+  line directly above any block. Transclusions use org-transclusion's `#+TRANSCLUDE:` in
+  org and a link followed by `<!-- transclude … -->` in Markdown. They are always live (no
+  stored copy), read-only where shown, styled by the showing document's theme, and expand
+  nested transclusions up to a depth limit with cycle detection. The style engine picks
+  the display mode unless the transclusion overrides it. Terminology: "transclusion" is
+  this feature; "quote" means only the block quote construct (`Block.quote`)
 - **Source syntax ≠ document meaning ≠ visual appearance:** never let a parser hardcode font,
   size, weight, or spacing; the semantic model describes structure, the style engine decides
   rendering

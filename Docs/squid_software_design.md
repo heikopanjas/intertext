@@ -24,7 +24,7 @@ Squid is not merely a Markdown editor, an org-mode clone, or a graph-note applic
 - rich font and spacing control
 - cross-document linking
 - referenceable fragments
-- quoted inclusions
+- transclusion
 - future editor integration
 
 The guiding separation is:
@@ -117,7 +117,7 @@ Squid/
       FragmentID.swift
 
     SquidReferences/
-      QuotedReference.swift
+      Transclusion.swift
 
     SquidEditor/
       EditorModel.swift
@@ -388,7 +388,10 @@ Important Markdown constructs:
 - images
 - thematic breaks
 - tables, if a table extension is supported
-- front matter, if supported
+- YAML front matter, required because it holds the document ID (see below)
+- HTML comments, as far as they carry Squid IDs and transclusion markers (`<!-- id: … -->`, `<!-- transclude … -->`); other HTML stays raw
+
+Front matter is a `---` delimited block at the very start of the file. Squid parses a flat YAML subset with a hand-written parser and no dependency: top-level `key: value` pairs whose values are plain or quoted scalars. These fill `Document.metadata`, whose `[String: String]` fields match that shape. Anything else, such as nested maps, lists, or anchors, stays byte-exact in the syntax tree, is left out of `metadata`, and gets an info diagnostic. Full YAML would need a third-party library and a C dependency, which the format parsers avoid.
 
 Markdown extensions should be modeled explicitly rather than hidden inside generic raw strings whenever they are important to editor behavior.
 
@@ -425,8 +428,17 @@ public enum StyleSelector: Sendable, Hashable {
     case list(depth: Int)
     case orgTodoKeyword(String)
     case orgPropertyDrawer
+    case transclusion(TransclusionTargetKind)
+}
+
+public enum TransclusionTargetKind: Sendable, Hashable {
+    case document
+    case section
+    case fragment
 }
 ```
+
+`.quote` selects block quotes. `.transclusion` selects the frame around transcluded content, by what the transclusion targets; heading anchors count as `.section`. A rule for it can set the display mode through `BlockStyle.transclusionDisplay: TransclusionDisplayMode?`, along with the frame's indent, border, and citation. A display mode written in the source overrides the rule. With no rule and no override, the display mode is `.full`. The transcluded content itself is styled by the showing document's normal rules; there are no "inside a transclusion" selectors.
 
 Example style rule:
 
@@ -528,7 +540,7 @@ org keeps the ID in a file-level property drawer before the first heading. org-i
 #+TITLE: Design Notes
 ```
 
-Markdown keeps it in YAML front matter:
+Markdown keeps it in YAML front matter (see [Markdown Scope](#markdown-scope) for the supported subset):
 
 ```markdown
 ---
@@ -547,9 +559,9 @@ Two documents with the same ID, usually after a file was copied, each get a warn
 
 ### Heading identity
 
-Documents and headings share one ID namespace, as in org-id and org-roam. Fragments join the same namespace (see [Referenceable Fragments](#referenceable-fragments-and-quoted-inclusions)). An `id:` link names a document, a heading, or a fragment, and the index decides which. The duplicate rule covers the whole namespace: two headings, or a heading and a document, with the same ID get warnings and resolve as `ambiguousID`.
+Documents and headings share one ID namespace, as in org-id and org-roam. Fragments join the same namespace (see [Referenceable Fragments](#referenceable-fragments-and-transclusion)). An `id:` link names a document, a heading, or a fragment, and the index decides which. The duplicate rule covers the whole namespace: two headings, or a heading and a document, with the same ID get warnings and resolve as `ambiguousID`.
 
-org keeps a heading's ID in the property drawer directly under the heading line. Position tells it apart from the file-level drawer, which comes before the first heading:
+org keeps a heading's ID in the property drawer directly under the heading line, or under its planning line (`SCHEDULED:`, `DEADLINE:`) when it has one, as org requires. Position tells it apart from the file-level drawer, which comes before the first heading:
 
 ```org
 * Typography
@@ -611,7 +623,7 @@ An org link without a type counts as a path only when it starts with `/`, `./`, 
 
 Anchors select a heading or a named block inside the target document:
 
-- Markdown `design.md#typography` matches a heading's GitHub-style slug
+- Markdown `design.md#typography` matches a heading's GitHub-style slug; as on GitHub, later headings with the same slug get `-1`, `-2`, and so on, in document order
 - org `[[file:design.org::*Typography]]` matches a heading title exactly
 - org `[[file:design.org::#typography]]` matches a heading's `CUSTOM_ID` property
 - org `[[file:design.org::style-rules]]` matches a block's `#+NAME:` keyword
@@ -642,7 +654,7 @@ public struct DocumentLink: Sendable, Equatable {
 
 public enum LinkKind: Sendable, Equatable {
     case link
-    case quote
+    case transclusion
 }
 
 public enum LinkTarget: Sendable, Equatable {
@@ -664,7 +676,7 @@ public enum UnresolvedReason: Sendable, Equatable {
 }
 ```
 
-Links and quoted references share this one target type. It lives in `SquidIndex`, and `HeadingID` and `FragmentID` move there from `SquidReferences`. `ReferenceTarget` goes away; `QuotedReference` uses `LinkTarget`. The current `path` case goes away too, since a path either resolves to a document or ends up unresolved. `FragmentID` stays reserved for regions that aren't headings, such as paragraphs, list items, and code ranges. This breaks the public API, which is acceptable before 1.0 and needs a MINOR version bump.
+Links and transclusions share this one target type. It lives in `SquidIndex`, and `HeadingID` and `FragmentID` move there from `SquidReferences`. `ReferenceTarget` goes away; `Transclusion` uses `LinkTarget`. The current `path` case goes away too, since a path either resolves to a document or ends up unresolved. `FragmentID` stays reserved for regions that aren't headings, such as paragraphs, list items, and code ranges. This breaks the public API, which is acceptable before 1.0 and needs a MINOR version bump.
 
 ### Document index
 
@@ -687,15 +699,15 @@ A rename or move changes a document's path, not its ID, so `id:` links keep work
 
 General text and source files should participate in document identity and indexing through the same shared source-document model. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
 
-## Referenceable Fragments and Quoted Inclusions
+## Referenceable Fragments and Transclusion
 
 Squid should distinguish:
 
 ```text
-document structure ≠ reference model ≠ rendered quotation
+document structure ≠ reference model ≠ rendered transclusion
 ```
 
-A paragraph, heading, list item, quote, table, or code block may be referenceable, but "block" should not become the universal content primitive.
+A paragraph, heading, list item, block quote, table, or code block may be referenceable, but "block" should not become the universal content primitive.
 
 This avoids forcing the editor into a Roam-style nested-block model and preserves typographic integrity.
 
@@ -704,7 +716,7 @@ The key distinction is:
 ```text
 Blocks are layout/document units.
 Fragments are addressable semantic regions.
-Quotes are rendered references to those regions.
+Transclusions are rendered references to those regions.
 ```
 
 Everything in this section is planned. The current `SquidReferences` types are plain data.
@@ -713,9 +725,9 @@ Everything in this section is planned. The current `SquidReferences` types are p
 
 A fragment is one whole block: a paragraph, a list, a list item, a code block, a table, or a block quote. Headings are not fragments; they have their own identity (see [Heading identity](#heading-identity)). Ranges smaller than a block, such as a single sentence, are not fragments. Their boundaries move with every edit, and keeping them stable needs the reconciliation policy described below for code.
 
-Fragments use the same ID namespace as documents and headings, so `id:` links and quotes reach them the same way. The same rules apply as for headings:
+Fragments use the same ID namespace as documents and headings, so `id:` links and transclusions reach them the same way. The same rules apply as for headings:
 
-- IDs are assigned on demand, when someone creates a link or quote to the block through Squid
+- IDs are assigned on demand, when someone creates a link or transclusion to the block through Squid
 - the ID moves with the block, also into another document, and `id:` links follow it
 - a duplicate ID anywhere in the namespace resolves as `ambiguousID`
 
@@ -735,7 +747,7 @@ let x = 1
 
 org doesn't allow affiliated keywords on individual list items, so org list items are not addressable on their own. A whole org list is.
 
-An org block can also carry a `#+NAME:` label. That label is a local anchor, reached with `[[file:design.org::style-rules]]` (see [Link syntax and resolution](#link-syntax-and-resolution)); the `:id` is the global identity. A block can have both, and quotes can use either.
+An org block can also carry a `#+NAME:` label. That label is a local anchor, reached with `[[file:design.org::style-rules]]` (see [Link syntax and resolution](#link-syntax-and-resolution)); the `:id` is the global identity. A block can have both, and transclusions can use either.
 
 Markdown uses the same `<!-- id: … -->` comment as headings:
 
@@ -758,7 +770,7 @@ The parsers keep the keyword and comments byte-exact in the syntax tree. `Normal
 
 Obsidian's `^id` block marker was rejected. Every renderer other than Obsidian shows it as text, and Obsidian expects short file-local tokens, not global UUIDs.
 
-### Quote syntax
+### Transclusion syntax
 
 org uses the `#+TRANSCLUDE:` keyword of the org-transclusion package, which does the same job in Emacs. Squid files then work in org-transclusion setups, and org-transclusion files work in Squid. Other org tools ignore the keyword line.
 
@@ -767,68 +779,68 @@ org uses the `#+TRANSCLUDE:` keyword of the org-transclusion package, which does
 #+TRANSCLUDE: [[file:design.org::*Typography]] :only-contents :lines 3-5
 ```
 
-Markdown writes a quote as a paragraph that holds one link followed by a `<!-- quote -->` comment. GitHub and other renderers show a working link, so the file still reads correctly outside Squid.
+Markdown writes a transclusion as a paragraph that holds one link followed by a `<!-- transclude -->` comment. GitHub and other renderers show a working link, so the file still reads correctly outside Squid.
 
 ```markdown
-[Typography](design.md#typography) <!-- quote -->
+[Typography](design.md#typography) <!-- transclude -->
 
-[Typography rule](id:5d1e8a2c-6f3b-4a7d-8e9c-1b2a3c4d5e6f) <!-- quote excerpt 200 -->
+[Typography rule](id:5d1e8a2c-6f3b-4a7d-8e9c-1b2a3c4d5e6f) <!-- transclude excerpt 200 -->
 ```
 
-The link inside a quote follows the normal [link resolution](#link-syntax-and-resolution) rules. A quote can target:
+The link inside a transclusion follows the normal [link resolution](#link-syntax-and-resolution) rules. A transclusion can target:
 
 - a whole document
-- a heading, by ID or anchor; the quote includes the heading's subtree
+- a heading, by ID or anchor; the transclusion includes the heading's subtree
 - a fragment
 
-A quote of an external URL is not expanded. It renders as a plain link with a warning diagnostic.
+A transclusion of an external URL is not expanded. It renders as a plain link with a warning diagnostic.
 
-### Quote options
+### Transclusion options
 
-The style engine picks the default display mode for each target kind. A quote may override it in the source:
+The style engine picks the default display mode for each target kind, through `.transclusion` style rules (see [Typography and Style Engine](#typography-and-style-engine)). A transclusion may override it in the source:
 
 | Option | org | Markdown |
 |---|---|---|
-| display mode | `:squid-display inline`, `block-quote`, `excerpt 200`, or `full` | `<!-- quote inline -->`, `block-quote`, `excerpt 200`, or `full` |
-| omit the target heading's own line | `:only-contents` | `<!-- quote only-contents -->` |
-| restrict to lines of the quoted content | `:lines 3-5` | `<!-- quote lines 3-5 -->` |
+| display mode | `:squid-display inline`, `block-quote`, `excerpt 200`, or `full` | `<!-- transclude inline -->`, `block-quote`, `excerpt 200`, or `full` |
+| omit the target heading's own line | `:only-contents` | `<!-- transclude only-contents -->` |
+| restrict to lines of the transcluded content | `:lines 3-5` | `<!-- transclude lines 3-5 -->` |
 
 `:only-contents` and `:lines` keep their org-transclusion meaning. The display option carries a `squid-` prefix in org so it can't collide with a future org-transclusion option. Squid keeps other org-transclusion options in the syntax tree and ignores them.
 
-### Quote behaviour
+### Transclusion behaviour
 
-Quotes are always live. The file stores only the reference, and Squid renders the target's current content every time. Squid extracts the content from the target's authoritative source range, so code indentation and line layout survive, and styles it with the theme of the document that shows the quote. A quote whose target doesn't resolve renders as a broken reference with its unresolved reason. Squid keeps no copy of quoted content, neither in the file nor in the index.
+Transclusions are always live. The file stores only the reference, and Squid renders the target's current content every time. Squid extracts the content from the target's authoritative source range, so code indentation and line layout survive, and styles it with the theme of the document that shows the transclusion. A transclusion whose target doesn't resolve renders as a broken reference with its unresolved reason. Squid keeps no copy of transcluded content, neither in the file nor in the index.
 
-A rendered quote is read-only. Editing quoted text means navigating to the source, which is one action. This keeps every edit transaction inside one document. In the presentation model, quoted content is generated content with no source mapping in the quoting document (see Milestone 4).
+A rendered transclusion is read-only. Editing transcluded text means navigating to the source, which is one action. This keeps every edit transaction inside one document. In the presentation model, transcluded content is generated content with no source mapping in the transcluding document (see Milestone 4).
 
-Quotes inside quoted content expand too, up to a fixed depth that the caller can configure. Past that depth, or when Squid detects a cycle (A quotes B, which quotes A), the inner quote renders as a plain link and gets a warning diagnostic.
+Transclusions inside transcluded content expand too, up to a fixed depth that the caller can configure. Past that depth, or when Squid detects a cycle (A transcludes B, which transcludes A), the inner transclusion renders as a plain link and gets a warning diagnostic.
 
-Quotes count as references to their target. They appear in backlinks next to links, marked as quotes.
+Transclusions count as references to their target. They appear in backlinks next to links, marked as transclusions.
 
-### Quote model
+### Transclusion model
 
 ```swift
 public struct FragmentID: Sendable, Hashable {
     public let rawValue: String
 }
 
-public struct QuotedReference: Sendable, Equatable {
+public struct Transclusion: Sendable, Equatable {
     public var target: LinkTarget
     /// `nil` lets the style engine decide.
-    public var displayMode: QuoteDisplayMode?
-    public var selection: QuoteSelection
+    public var displayMode: TransclusionDisplayMode?
+    public var selection: TransclusionSelection
     public var citation: CitationStyle?
     public var span: SourceSpan?
 }
 
-public struct QuoteSelection: Sendable, Equatable {
+public struct TransclusionSelection: Sendable, Equatable {
     /// org-transclusion's `:only-contents`.
     public var omitsHeadingLine: Bool
-    /// 1-based lines of the quoted content.
+    /// 1-based lines of the transcluded content.
     public var lines: ClosedRange<Int>?
 }
 
-public enum QuoteDisplayMode: Sendable, Equatable {
+public enum TransclusionDisplayMode: Sendable, Equatable {
     case inline
     case blockQuote
     case excerpt(maxLength: Int?)
@@ -836,13 +848,15 @@ public enum QuoteDisplayMode: Sendable, Equatable {
 }
 ```
 
-Quotes and links share `LinkTarget` (see [Link model](#link-model)). `DocumentLink` gains a `kind` that says whether a reference is a link or a quote, so backlinks can tell them apart.
+Transclusions and links share `LinkTarget` (see [Link model](#link-model)). `DocumentLink` gains a `kind` that says whether a reference is a link or a transclusion, so backlinks can tell them apart.
+
+"Transclusion" is the name for this feature, matching org's `#+TRANSCLUDE:` keyword. "Quote" means only the block quote construct (Markdown `>`, org `#+BEGIN_QUOTE`, `Block.quote`, `StyleSelector.quote`). The code still uses the older names `QuotedReference`, `QuoteDisplayMode`, and `EditorModel.quotedReferences`; they get the new names when the feature is implemented.
 
 ### Code and verbatim text
 
-For the planned extension, verbatim text ranges and LSP symbol regions can also be referenced or quoted. Extract quotations from authoritative source ranges so code indentation and line layout survive. The [LSP document symbol model](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.18/language/documentSymbol.md) supplies declaration and selection ranges, but neither ranges nor symbol names guarantee durable identity across edits.
+For the planned extension, verbatim text ranges and LSP symbol regions can also be referenced or transcluded. Extract transcluded content from authoritative source ranges so code indentation and line layout survive. The [LSP document symbol model](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.18/language/documentSymbol.md) supplies declaration and selection ranges, but neither ranges nor symbol names guarantee durable identity across edits.
 
-Keep temporary navigation locations separate from persistent `FragmentID` values. Durable code-fragment references need an identity and reconciliation policy before automatic updates can be promised; moved, renamed, or deleted symbols must not silently retarget a quotation. A whole code block with a fragment ID is an ordinary fragment and needs none of this.
+Keep temporary navigation locations separate from persistent `FragmentID` values. Durable code-fragment references need an identity and reconciliation policy before automatic updates can be promised; moved, renamed, or deleted symbols must not silently retarget a transclusion. A whole code block with a fragment ID is an ordinary fragment and needs none of this.
 
 This gives Squid some Roam-like reuse capability without making block references the foundation of the editor.
 
@@ -866,9 +880,9 @@ Roam-like features that Squid may support later:
 
 - backlinks
 - linked references
-- unlinked mentions
+- unlinked mentions, as a search for a document's title in other documents' text; results are never stored as links, never appear in backlinks, and never count as broken links
 - referenceable fragments
-- quoted inclusions
+- transclusion
 - document graph navigation
 - search-based query views
 
@@ -878,7 +892,7 @@ But Squid should avoid making "everything is a block" the core model.
 
 Squid is best described as:
 
-> A Swift 6 structured-document engine for org-mode and Markdown, with loss-preserving parsing, normalized semantics, precise typography, cross-document linking, referenceable fragments, and quoted inclusions.
+> A Swift 6 structured-document engine for org-mode and Markdown, with loss-preserving parsing, normalized semantics, precise typography, cross-document linking, referenceable fragments, and transclusion.
 
 The planned general-text and source-code extension broadens the input formats while retaining that identity. Verbatim source and optional LSP annotations make code navigable and referenceable without requiring Squid to implement compiler semantics for every language.
 
@@ -911,7 +925,16 @@ These may influence features, but they should not define the core architecture.
 
 ## Initial Implementation Phases
 
+Squid has two roadmap tracks (decided 2026-12-03):
+
+- **Engine track:** Phases 1 to 6 below, the document model, parsers, styles, index, and transclusion. None of it needs the editor. It goes first, starting with Phase 4, because typography is the core concern and Milestone 4 needs style resolution.
+- **Editor track:** the milestones in [Shared Editor Implementation Plan](#shared-editor-implementation-plan), which replace Phase 7. They follow the engine track; Milestone 1 (Linux) is postponed. Milestone 7 joins the tracks by connecting the index and transclusion services to live editing sessions and the host.
+
+Each phase states its status as of 2026-12-03.
+
 ### Phase 1: Core model
+
+Status: done, except metadata. `Metadata` exists, but no parser fills it yet; org keywords and Markdown front matter arrive with Phase 5.
 
 - `SourceLocation`
 - `SourceSpan`
@@ -922,6 +945,8 @@ These may influence features, but they should not define the core architecture.
 - basic diagnostics
 
 ### Phase 2: Minimal parsers
+
+Status: done. Lists, emphasis, and inline code were added beyond this list.
 
 - org headings
 - org paragraphs
@@ -934,12 +959,16 @@ These may influence features, but they should not define the core architecture.
 
 ### Phase 3: Normalization
 
+Status: done for every construct the parsers handle.
+
 - convert org syntax tree to Squid semantic AST
 - convert Markdown syntax tree to Squid semantic AST
 - preserve source spans
 - preserve raw nodes where needed
 
 ### Phase 4: Style engine
+
+Status: data types only (`StyleSelector`, `TextStyle`, `BlockStyle`, `StyleRule`). Style resolution and the `AttributedString` conversion are not implemented. Next on the engine track.
 
 - style selectors
 - text styles
@@ -948,6 +977,8 @@ These may influence features, but they should not define the core architecture.
 - conversion to `AttributedString` or `NSAttributedString`
 
 ### Phase 5: Document index
+
+Status: designed (see [Cross-Document Links](#cross-document-links)); only placeholder data types exist.
 
 - org property drawers (file and heading level), Markdown front matter, and Markdown heading ID comments, needed for stable IDs
 - stable document IDs, with ID-insertion edits for documents that lack one
@@ -959,23 +990,19 @@ These may influence features, but they should not define the core architecture.
 - broken links, with an unresolved reason
 - link-rewriting edits for rename and move
 
-### Phase 6: References and quotes
+### Phase 6: References and transclusion
+
+Status: designed (see [Referenceable Fragments and Transclusion](#referenceable-fragments-and-transclusion)); only placeholder data types exist.
 
 - fragment IDs: org `#+ATTR_SQUID: :id`, Markdown `<!-- id: … -->`, stored as `id` on addressable blocks
-- `#+TRANSCLUDE:` and Markdown `<!-- quote -->` parsing, with display and selection options
-- quote resolution, live rendering from source ranges, and broken-reference reporting
-- nested quote expansion with a depth limit and cycle detection
-- quotes in backlinks via `LinkKind`
+- `#+TRANSCLUDE:` and Markdown `<!-- transclude -->` parsing, with display and selection options
+- transclusion resolution, live rendering from source ranges, and broken-reference reporting
+- nested transclusion expansion with a depth limit and cycle detection
+- transclusions in backlinks via `LinkKind`
 
 ### Phase 7: Editor integration
 
-- editing model
-- selection mapping
-- source-to-AST synchronization
-- incremental parsing strategy
-- renderer integration
-
-The concrete delivery sequence for this phase and the text/code extension is defined in [Shared Editor Implementation Plan](#shared-editor-implementation-plan). `EditorModel` currently holds data; it does not implement these editing capabilities.
+Status: replaced by the editor track, Milestones 2 to 8 in [Shared Editor Implementation Plan](#shared-editor-implementation-plan). They cover the editing model, selection mapping, source-to-AST synchronization, incremental parsing, and renderer integration. `EditorModel` currently holds data; it does not implement these editing capabilities.
 
 ### Planned extension: General text and source code
 
@@ -984,7 +1011,7 @@ This engine extension can proceed independently of the native editor integration
 1. Introduce shared source documents with exact text, identity, URI, and revision; add verbatim text and whole-file code projections.
 2. Add reusable source-position maps and revision-associated annotation models.
 3. Implement the optional `SquidLSP` module with document synchronization, symbols, semantic tokens, and diagnostics.
-4. Connect available analysis to typography, indexing, and temporary referenceable regions. Define durable fragment reconciliation before supporting persistent symbol quotations across revisions.
+4. Connect available analysis to typography, indexing, and temporary referenceable regions. Define durable fragment reconciliation before supporting persistent symbol transclusions across revisions.
 
 Each new source target needs a matching test target under the existing coverage gate. Acceptance scenarios include:
 
@@ -993,19 +1020,31 @@ Each new source target needs a matching test target under the existing coverage 
 - Unicode and line-ending position conversions, including external ranges within grapheme clusters
 - full and incremental synchronization, delayed responses, revision invalidation, and server restart
 - unsupported capabilities, flat and hierarchical symbols, partial token coverage, malformed code, and server failure
-- quotation extraction preserves code layout and stale symbol ranges do not become current reference targets
+- transclusion extraction preserves code layout and stale symbol ranges do not become current reference targets
 
 Use deterministic fake-server tests for protocol and lifecycle behavior, complemented by integration checks against a configured real server. The extension does not change the existing org-mode and Markdown parsing contracts.
 
 ## Shared Editor Implementation Plan
 
-This plan delivers a reusable editing engine, a terminal proof on macOS and Linux, and a graphical proof on macOS. Swift remains the proposed implementation language. Linux graphical integration is a later adapter milestone; it must not require changing the shared engine. These are planned deliverables, not claims of current support.
+This plan delivers a reusable editing engine, a terminal proof on macOS, and a graphical proof on macOS. Swift remains the proposed implementation language. These are planned deliverables, not claims of current support.
 
-The proposed defaults are to validate Swift before considering a migration and to establish the Linux engine/terminal path before a Linux GUI. They are planning assumptions; the language comparison below records when an alternative could become appropriate.
+### Platform scope (decided 2026-12-03)
+
+Linux and Windows are postponed. macOS is the only target platform until the typography requirements are met there. The maintainer doubts those requirements can be met easily on other platforms' text stacks, so proving them on macOS comes before any portability work.
+
+What this means for the plan:
+
+- Milestone 1 (Linux compatibility) is postponed. Delivery starts with Milestone 2.
+- The terminal proof in Milestone 5 targets macOS only.
+- The transport evaluation is postponed, and the engine runs in-process. See [Process boundary and future network transport](#process-boundary-and-future-network-transport).
+- The engine stays portable at low cost. Engine targets (`SquidCore`, the format parsers, `SquidNormalize`, `SquidStyle`, `SquidIndex`, `SquidReferences`, `SquidEditor`, and the proposed shared targets) use only the Swift standard library and Foundation. AppKit, TextKit, and Core Text belong in frontend and rendering adapters. There is no Linux CI, so nothing enforces this beyond review.
+- The Linux and Windows material below, and in `Docs/editor_foundation_handoff.md`, stays as the starting point for when the work resumes. It doesn't describe current plans.
 
 Future cross-machine frontend/backend communication must remain possible. End-to-end editing latency, tail latency, CPU, and memory use drive transport selection; a library's maximum message throughput is not sufficient evidence of editor performance. Local delivery comes first, but session interfaces must be asynchronous and serializable from the outset.
 
 ### Language and platform direction
+
+Postponed together with Linux and Windows (see [Platform scope](#platform-scope-decided-2026-12-03)); kept for when that work resumes.
 
 Swift is supported on Linux with official toolchains and containers, [Swift Package Manager](https://www.swift.org/install/linux/), [Foundation](https://github.com/swiftlang/swift-corelibs-foundation), and [Swift Testing](https://github.com/swiftlang/swift-testing). Squid's current source targets do not import UI frameworks. The manifest's `.macOS(.v14)` entry sets the Apple deployment minimum; it does not itself prohibit Linux builds. Linux compatibility must nevertheless be established by compiling and running the actual package and tests there.
 
@@ -1029,7 +1068,7 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 - Proposed `SquidPresentation`: content runs, decorations, and source-to-presentation mappings; depends on `SquidCore` and `SquidStyle`, with no terminal or graphical geometry.
 - `SquidEditor`: coordinate editing sessions, commands, history, and view state above text storage and presentation; consume format analysis through an explicit adapter contract. Preserve `EditorModel` as a compatible data projection during migration.
 - `SquidIndex` / `SquidReferences`: consume current analysis for indexing, resolution, and reference updates. Proposed `SquidLSP` remains optional and supplies annotations through the same analysis boundary.
-- Frontend proofs live in separate example packages so AppKit dependencies never enter Linux engine builds. Each frontend owns its event loop, platform resources, layout, and rendering.
+- Frontend proofs live in separate example packages so AppKit dependencies never enter engine targets. Each frontend owns its event loop, platform resources, layout, and rendering.
 
 A document session owns authoritative text, history, and the current revision. Each attached view owns its caret/selection, viewport, folds, and presentation mode. Serialize document mutations through one session owner; send immutable `Sendable` snapshots to background analysis and frontend adapters. Keep UI isolation in graphical adapters rather than applying `@MainActor` to the engine.
 
@@ -1038,6 +1077,8 @@ A document session owns authoritative text, history, and the current revision. E
 Keep the engine usable in-process and place process/network transport in an adapter above it. Define a versioned service contract using document/session IDs, canonical source byte ranges, expected revisions, transaction IDs, acknowledgements, incremental updates, and snapshot resynchronization. RPC request IDs correlate replies; transaction IDs separately prevent duplicate application after uncertain delivery. Shared-memory buffer handles and process pointers must never be required by the portable contract.
 
 The backend owns authoritative document state and serializes mutations. Frontends retain renderable content and pending commands, own layout and input composition, and receive updates asynchronously. Cursor hit testing, scrolling, and repaint must not wait for a synchronous RPC. The client design must allow immediate local feedback and reconciliation of pending edits; a network transport cannot eliminate network round-trip latency.
+
+The transport evaluation below is postponed (see [Platform scope](#platform-scope-decided-2026-12-03)). The engine runs in-process for now. The contract rules above still apply, so a transport can be added later without changing the engine.
 
 Evaluate the following candidates before selecting a production transport:
 
@@ -1055,7 +1096,9 @@ Prototype the transports using the same transaction/update traces before buildin
 
 Future remote deployment requires authenticated/encrypted connections and explicit backend workspace identity. Resolve document URIs, file access, save operations, and language-server configuration in that workspace; frontend file dialogs request backend operations rather than assuming a shared filesystem. Recovery must distinguish an acknowledged edit from a durably persisted edit. Collaborative conflict merging is a separate capability from connecting a frontend to a remote authoritative backend.
 
-### Milestone 1: Establish Linux compatibility
+### Milestone 1: Establish Linux compatibility (postponed)
+
+Postponed on 2026-12-03 (see [Platform scope](#platform-scope-decided-2026-12-03)). The macOS part already exists: CI runs tests, the coverage gate, and a release build on macOS.
 
 - Run the existing package's debug tests and release build on macOS and Ubuntu 24.04 x86_64, using pinned released Swift 6 toolchains. Add Linux arm64 as a separate validation job before claiming support for that architecture.
 - Correct demonstrated API or behavior differences while preserving existing parsing contracts. Keep the macOS deployment minimum; do not add a fictitious Linux deployment entry to `Package.swift`.
@@ -1081,7 +1124,7 @@ The storage approach follows the indexed-chunk rationale in [VS Code's text-buff
 - Validate transactions against an expected source revision. Apply non-overlapping edits atomically, reject invalid ranges or stale revisions without partial changes, and emit a change set with the new revision and affected ranges.
 - Group undo using explicit command/typing/composition boundaries. Treat a committed input composition as one history action; canceling composition restores the pre-composition state. Native marked-text presentation stays in the graphical adapter.
 - Bound retained history through a configurable budget and release source chunks no longer referenced by live snapshots or history. Test history eviction without invalidating current text or snapshots.
-- Track selections as anchor/head positions with insertion affinity and transform them through edits. Maintain independent view states over one document. Collapsing deletions move affected anchors to the replacement boundary; generated quotations are read-only and navigate to their source.
+- Track selections as anchor/head positions with insertion affinity and transform them through edits. Maintain independent view states over one document. Collapsing deletions move affected anchors to the replacement boundary; generated transclusions are read-only and navigate to their source.
 
 Acceptance: command replay produces identical source and history regardless of input adapter; undo/redo restores exact text; selection transforms work across insertions and deletions; two views retain independent carets and viewport state.
 
@@ -1097,7 +1140,7 @@ Acceptance: source/presentation round trips work for headings, emphasis, links, 
 
 ### Milestone 5: Prove terminal and graphical frontends
 
-- Build a minimal terminal editor for macOS and Linux using POSIX terminal input and a documented VT-style output subset. Cover resize, text insertion, navigation, selection, scrolling, bracketed paste, undo/redo, and explicit terminal capability settings. Limit compatibility claims to tested terminals.
+- Build a minimal terminal editor for macOS using POSIX terminal input and a documented VT-style output subset. Cover resize, text insertion, navigation, selection, scrolling, bracketed paste, undo/redo, and explicit terminal capability settings. Limit compatibility claims to tested terminals.
 - Implement cell-width and wrapping policy in the terminal adapter, including tabs, combining sequences, wide characters, emoji, and ambiguous-width settings. Escape source control characters for display so content is not interpreted as terminal commands. Repaint affected visible regions.
 - Build a macOS graphical proof using AppKit and TextKit 2. Cover proportional fonts, native composition, selections, hit testing, viewport changes, clipboard, and accessibility. Apply the same shared transactions rather than letting native text storage become an independent authority.
 - Keep graphical glyph coordinates and terminal cell coordinates separate. Each adapter exposes logical navigation/hit-test results and consumes the shared mapped presentation. Test different themes without document rewrites.
@@ -1108,13 +1151,13 @@ Acceptance: both frontends replay the same edit scenarios to identical source an
 
 - Implement the documented `SquidLSP` lifecycle, capability negotiation, full/incremental synchronization, cancellation, and restart handling after the source/session contracts are stable.
 - Start with symbols, semantic tokens, and diagnostics. Normalize them into source annotations, preserve flat versus hierarchical outlines, and bind responses to document revisions. Account for unversioned diagnostic notifications explicitly.
-- Validate transport and lifecycle with deterministic fake servers and exercise caller-configured real servers on macOS and Linux. Unavailable servers or unsupported features must leave editing and source preservation operational.
+- Validate transport and lifecycle with deterministic fake servers and exercise caller-configured real servers on macOS. Unavailable servers or unsupported features must leave editing and source preservation operational.
 
 Acceptance: Unicode coordinates, delayed replies, server crashes, and unsupported capabilities cannot corrupt source or apply stale annotations. Standalone source files still work with no server configured.
 
 ### Milestone 7: Indexing, references, and host integration
 
-- Build actual index update and resolution services over current analysis; keep code-symbol relationships separate from org/Markdown document links. Update derived indexes after edits and document identity changes.
+- Connect the index and transclusion services from Phases 5 and 6 to live editing sessions and current analysis; keep code-symbol relationships separate from org/Markdown document links. Update derived indexes after edits and document identity changes.
 - Deliver ID-insertion and rename/move link edits as transactions through the host. The host applies ID insertions without prompting and applies link rewrites only after the user confirms (see [Cross-Document Links](#cross-document-links)).
 - Support source-based text/code excerpts with exact layout. Persistent symbol references require explicit fragment identity and reconciliation; changed or missing targets remain unresolved rather than silently moving to another symbol.
 - Define host contracts for load/save, savepoint/dirty state, and external source replacement. The backend host owns workspace file access, encoding policy, atomic file writes, and filesystem watchers; frontends own file dialogs and clipboard. File dialogs address the backend workspace when processes run on different machines. External replacement invalidates revisions and analysis through the shared session.
@@ -1127,9 +1170,35 @@ Acceptance: excerpts preserve whitespace, deleted targets are reported, stale ra
 - For larger documents, keep source edits and viewport rendering responsive while analysis runs asynchronously. Do not promise every full parse or language-server response within one frame. Investigate regressions with profiles before changing the language or storage design.
 - Run meaningful property, replay, Unicode, concurrency, and adapter tests. Create a test target with each new shared source target and preserve the 100% line/region coverage goal. Track example/frontend integration coverage separately.
 - Maintain source-compatible existing parser APIs where possible; document any public API changes and apply the project's versioning rules per implemented code change. Update this design, `AGENTS.md`, and `UPDATES.md` as milestones land. Commit only when requested.
-- Ship native Linux builds first. Validate static executable packaging as a separate milestone if a self-contained terminal distribution is needed. Add further Linux distributions, architectures, and a Linux GUI only after their actual dependencies and runtime behavior pass validation.
+- Ship for macOS. Linux and Windows delivery are postponed (see [Platform scope](#platform-scope-decided-2026-12-03)). When they resume: native Linux builds first, static executable packaging as a separate milestone if a self-contained terminal distribution is needed, and further distributions, architectures, and GUIs only after their actual dependencies and runtime behavior pass validation.
 
-The editor foundation is ready when both frontend proofs share the source/session APIs, preserve edits and history, map positions correctly, and pass Linux/macOS validation. The reference and LSP milestones enrich that foundation without becoming prerequisites for basic editing.
+The editor foundation is ready when both frontend proofs share the source/session APIs, preserve edits and history, map positions correctly, and pass macOS validation. The reference and LSP milestones enrich that foundation without becoming prerequisites for basic editing.
+
+## Known Open Issues
+
+Recorded 2026-12-03. These are known gaps; the settled decisions in this document stand.
+
+Design details still to specify:
+
+- **GitHub anchors and ID comments.** The doc assumes GitHub ignores a heading's `<!-- id: … -->` comment when it builds the anchor. Nobody has verified this yet.
+- **Slug algorithm.** "GitHub-style" is not specified precisely, for example how Unicode, punctuation, and emoji are handled. Implementation needs a written rule and test cases.
+- **Re-resolving broken links.** When a document or ID appears, the index must find the unresolved links that name it without scanning all of them. The lookup structure is not designed.
+- **ID insertion into open documents.** The host applies ID-insertion edits without prompting. Nothing says what happens when the target document is open with unsaved edits; the edit should probably go through that document's session.
+- **Markdown `id:` links outside Squid.** GitHub and other renderers show `[x](id:…)` as a link that goes nowhere. This is an accepted trade-off, but the doc doesn't recommend path links for files that are mostly read elsewhere.
+
+Known limitations, accepted for now:
+
+- **org list items** can't be referenced on their own, because org doesn't allow affiliated keywords on items.
+- **Sub-block ranges and code symbols** have no durable identity. They need the reconciliation policy described in [Code and verbatim text](#code-and-verbatim-text).
+- **Code lags the design.** `LinkTarget.path`, `ReferenceTarget`, `QuotedReference`, `QuoteDisplayMode`, and `EditorModel.quotedReferences` still exist in `Sources/` under their old shape and names.
+
+Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
+
+- durable recovery storage for unsaved edits
+- the strategy for invalidating analysis results after edits
+- minimum deployment versions for dependencies
+
+Postponed with Linux and Windows (see [Platform scope](#platform-scope-decided-2026-12-03)): the production transport and runtime, the Windows and Linux GUI toolkits, and any language migration.
 
 ## Design Principle Summary
 
@@ -1143,7 +1212,7 @@ The central design principles are:
 - Treat optional language analysis as revision-associated annotations.
 - Support document links structurally.
 - Support referenceable fragments without adopting a block-only model.
-- Treat quoted inclusions as rendered references, not copied content.
+- Treat transclusions as rendered references, not copied content.
 - Keep Squid flexible enough to support multiple editor experiences.
 
 The shortest version:

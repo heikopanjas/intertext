@@ -9,6 +9,14 @@ Recheck the pinned dependencies before making an implementation decision. The ar
 source of truth remains [squid_software_design.md](squid_software_design.md); repository
 conventions remain in [AGENTS.md](../AGENTS.md).
 
+**Update 2026-12-03: Linux and Windows are postponed.** macOS is the only target until the
+typography requirements are met there; the maintainer doubts they can be met easily on other
+platforms. The terminal proof stays, on macOS only. The transport evaluation is postponed and
+the engine runs in-process, but session contracts stay asynchronous and serializable. Engine
+targets stay free of Apple-only frameworks. The Linux, Windows, SwiftNIO, and transport
+findings below are kept for when that work resumes; they are not current plans. See
+"Platform scope" in [squid_software_design.md](squid_software_design.md).
+
 ## Goal and user priorities
 
 Squid should become a reusable foundation for terminal and graphical editors, covering
@@ -30,10 +38,9 @@ is interesting as a local optimization, provided the same service can work acros
   was adapted to the per-target test bundles of Swift 6.4, and the repository was published
   at `github.com/heikopanjas/squid` with `develop` as the working branch and `main` reserved
   for releases.
-- Still open: no editor implementation, transport dependency, or platform CI exists yet. The
-  main plan describes Linux/macOS delivery; Windows appears in the transport evaluation, but
-  native Windows engine, host, terminal, and delivery requirements still need to be
-  incorporated into the milestones and project instructions.
+- Still open: no editor implementation or transport dependency exists yet. CI runs on macOS
+  only. Integrating native Windows requirements into the milestones is postponed together
+  with Linux and Windows (see the update above).
 
 ## What exists and what is missing
 
@@ -260,6 +267,12 @@ remote graphical display channel. Sources: [Emacs server](https://www.gnu.org/so
 [multiple terminals](https://www.gnu.org/software/emacs/manual/html_node/elisp/Multiple-Terminals.html).
 
 ## Concrete continuation steps
+
+As of 2026-12-03, steps 1, 2, 4, and 5 are postponed with Linux, Windows, and the transport
+evaluation. Step 3 (a serializable contract) still guides the in-process session API. The engine
+track (style resolution, index and links, fragments and transclusion) goes first. The
+editing vertical slice from step 6 follows on macOS, without its transport choice, and
+then step 7.
 
 1. Read this hand-off, `AGENTS.md`, and the design's shared implementation plan. Consolidate
    native Windows validation/host/terminal work into that plan; retain the distinction

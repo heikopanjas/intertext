@@ -4,6 +4,44 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.5.0, 10:14 CET, design consistency pass before review)
+
+- renamed the quoted inclusion feature to transclusion across the design doc, `AGENTS.md`,
+  and the readme, including the markdown marker `<!-- transclude -->`; "quote" now means
+  only block quotes, which removes the clash with `Block.quote` and `StyleSelector.quote`
+- added `StyleSelector.transclusion` with document, section, and fragment kinds, and
+  `BlockStyle.transclusionDisplay`, so themes can set the default display mode; with no
+  rule or override the mode is full
+- made markdown front matter required and limited it to a flat yaml subset parsed without
+  a dependency; other yaml stays raw with an info diagnostic
+- split the roadmap into an engine track (phases 4 to 6, first) and an editor track
+  (milestones 2 to 8, after it), with milestone 7 joining them; added status lines to
+  every phase and pointed phase 7 to the milestones
+- defined unlinked mentions as search results that never become links
+- corrected the org heading drawer position (after an optional planning line) and adopted
+  github's numeric suffixes for duplicate slugs
+- added a known open issues section to the design doc
+- rationale: remove inconsistencies and list known gaps before handing the design to
+  another agent for review
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
+### 2026-12-03 (v0.5.0, 10:06 CET, postpone linux and windows)
+
+- postponed linux and windows; macos is the only target platform for now
+- milestone 1 (linux compatibility) is postponed and delivery starts with milestone 2;
+  the terminal proof in milestone 5 targets macos only
+- postponed the transport evaluation; the engine runs in-process, while session contracts
+  stay asynchronous, versioned, and serializable so a transport can be added later
+- engine targets keep using only the swift standard library and foundation, with appkit,
+  textkit, and core text confined to frontend and rendering adapters
+- added a platform scope section to the design doc, a dated note to the editor hand-off,
+  and updated `AGENTS.md` and the readme; the linux, windows, and transport findings stay
+  in the docs for when the work resumes
+- rationale: the maintainer doubts the typography requirements can be met easily on other
+  platforms' text stacks, so they must be proven on macos first; keeping the engine free
+  of apple frameworks costs little and keeps portability possible
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
 ### 2026-12-03 (v0.5.0, 10:00 CET, org named blocks as anchors)
 
 - org `::name` search options now match a block's `#+NAME:` keyword and resolve to

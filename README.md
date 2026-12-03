@@ -42,9 +42,9 @@ the parser, decide its font, size, weight, and spacing.
   quotes, images, front matter, and more)
 - a style engine that resolves user rules into presentation styles
 - a document index with backlinks and broken-link detection
-- referenceable fragments and quoted inclusions across documents
+- referenceable fragments and transclusion across documents
 - verbatim general text and source code, with optional analysis through language servers
-- a shared editing engine for terminal and graphical frontends, validated on macOS and Linux
+- a shared editing engine for terminal and graphical frontends on macOS
 
 The full architecture and roadmap are in
 [`Docs/squid_software_design.md`](Docs/squid_software_design.md).
@@ -54,7 +54,8 @@ The full architecture and roadmap are in
 - Swift 6 toolchain
 - macOS 14 or later
 
-Linux is a planned target but has not been validated yet.
+Squid targets macOS only. Linux and Windows support is postponed until the typography
+requirements are met on macOS.
 
 ## Installation
 
@@ -100,7 +101,7 @@ let document = Normalizer().normalize(markdown: markdown).document
 | `SquidNormalize` | Converts both syntax trees into the semantic model |
 | `SquidStyle` | Style rules, selectors, and text/block styles (data model) |
 | `SquidIndex` | Document identity, summaries, and links (data model) |
-| `SquidReferences` | Fragment IDs and quoted references (data model) |
+| `SquidReferences` | Fragment IDs and transclusion references (data model) |
 | `SquidEditor` | Editor model combining document, styles, index, and references (data model) |
 
 The `Squid` library product includes all modules.
