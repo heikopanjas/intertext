@@ -21,7 +21,8 @@ let package = Package(
                 "SquidEditor",
                 "SquidWorkspace",
                 "SquidText",
-                "SquidPresentation"
+                "SquidPresentation",
+                "SquidCode"
             ]
         )
     ],
@@ -37,7 +38,7 @@ let package = Package(
         ),
         .target(
             name: "SquidNormalize",
-            dependencies: ["SquidCore", "SquidOrg", "SquidMarkdown"]
+            dependencies: ["SquidCore", "SquidOrg", "SquidMarkdown", "SquidCode"]
         ),
         .target(
             name: "SquidStyle",
@@ -57,7 +58,7 @@ let package = Package(
         ),
         .target(
             name: "SquidWorkspace",
-            dependencies: ["SquidCore", "SquidOrg", "SquidMarkdown", "SquidNormalize", "SquidIndex"]
+            dependencies: ["SquidCore", "SquidOrg", "SquidMarkdown", "SquidNormalize", "SquidIndex", "SquidCode"]
         ),
         .target(
             name: "SquidText",
@@ -65,7 +66,11 @@ let package = Package(
         ),
         .target(
             name: "SquidPresentation",
-            dependencies: ["SquidCore", "SquidText", "SquidOrg", "SquidMarkdown", "SquidNormalize", "SquidStyle"]
+            dependencies: ["SquidCore", "SquidText", "SquidOrg", "SquidMarkdown", "SquidNormalize", "SquidStyle", "SquidCode"]
+        ),
+        .target(
+            name: "SquidCode",
+            dependencies: ["SquidCore"]
         ),
         .executableTarget(
             name: "SquidTextBenchmark",
@@ -86,7 +91,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SquidNormalizeTests",
-            dependencies: ["SquidNormalize", "SquidOrg", "SquidMarkdown", "SquidCore"]
+            dependencies: ["SquidNormalize", "SquidOrg", "SquidMarkdown", "SquidCore", "SquidCode"]
         ),
         .testTarget(
             name: "SquidStyleTests",
@@ -106,7 +111,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SquidWorkspaceTests",
-            dependencies: ["SquidWorkspace", "SquidCore", "SquidIndex"]
+            dependencies: ["SquidWorkspace", "SquidCore", "SquidIndex", "SquidCode"]
         ),
         .testTarget(
             name: "SquidTextTests",
@@ -114,7 +119,11 @@ let package = Package(
         ),
         .testTarget(
             name: "SquidPresentationTests",
-            dependencies: ["SquidPresentation", "SquidCore", "SquidText", "SquidStyle"]
+            dependencies: ["SquidPresentation", "SquidCore", "SquidText", "SquidStyle", "SquidCode"]
+        ),
+        .testTarget(
+            name: "SquidCodeTests",
+            dependencies: ["SquidCode", "SquidCore"]
         )
     ],
     swiftLanguageModes: [.v6]

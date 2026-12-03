@@ -32,8 +32,9 @@ package struct SourceLine: Sendable, Equatable {
     /// Splits `source` into physical lines.
     ///
     /// `""` yields `[]`. `"a"` yields one line with an empty terminator.
-    /// `"a\n"` yields one line. `"a\n\n"` yields two lines, the second blank.
-    package static func split(_ source: String) -> [SourceLine] {
+    /// `"a\n"` yields one line. `"a\n\n"` yields two lines, the second blank. With a
+    /// `limit`, only the first `limit` lines are split off.
+    package static func split(_ source: String, limit: Int = .max) -> [SourceLine] {
         guard source.isEmpty == false else {
             return []
         }
@@ -41,7 +42,7 @@ package struct SourceLine: Sendable, Equatable {
         var lines: [SourceLine] = []
         var scanner = SourceScanner(source)
 
-        while scanner.isAtEnd == false {
+        while scanner.isAtEnd == false, lines.count < limit {
             let lineStart = scanner.location
             let lineStartIndex = scanner.index
             scanner.advance(while: { $0.isLineTerminator == false })

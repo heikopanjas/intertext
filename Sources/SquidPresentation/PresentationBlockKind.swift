@@ -8,6 +8,8 @@ public enum PresentationBlockKind: Sendable, Hashable {
     case transclusion
     case table
     case thematicBreak
+    /// A plain text document's text, exactly as written.
+    case verbatim
     /// Source kept as text because Squid has no normalized form for it.
     case raw
 }

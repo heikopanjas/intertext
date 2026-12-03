@@ -257,12 +257,14 @@ Implements the [planned extension](squid_software_design.md#planned-extension-ge
 
 Tasks:
 
-- [ ] a verbatim text projection and a whole-file `CodeBlock` projection over E's source documents
-- [ ] revision-associated annotation models over source ranges
-- [ ] the opt-in `squid-id:` line comment on the first line, or after a shebang or encoding line. Include a built-in table of comment syntaxes that callers can extend. Insert the marker only on request
-- [ ] index text and code files by `FileKey`, and by ID when the marker exists
+- [x] a verbatim text projection and a whole-file `CodeBlock` projection over E's source documents
+- [x] revision-associated annotation models over source ranges
+- [x] the opt-in `squid-id:` line comment on the first line, or after a shebang or encoding line. Include a built-in table of comment syntaxes that callers can extend. Insert the marker only on request
+- [x] index text and code files by `FileKey`, and by ID when the marker exists
 
 Tests: the exact round-trip scenarios listed in the design's extension section; org and Markdown markers inside general text stay verbatim.
+
+Status: **done in v0.13.0** (2026-12-03). `SourceFormat` gained `.text` and `.code`. `Normalizer().normalize(text:)` projects plain text into one `VerbatimBlock` (new `Block.verbatim` case, `.verbatim` style selector and presentation kind), and `normalize(code:language:)` projects code into one whole-file `CodeBlock`. Both keep the source byte for byte, CRLF included, and always produce one block. The new `SquidCode` target holds `LanguageTable` (built-in languages by extension and file name, plain text extensions, extensible by appending), `CommentSyntax` (prefix and optional suffix, so CSS and HTML can carry a marker too), and `CodeHeader`, which reads the marker from the first three lines and builds the edit that inserts one. The annotation models went to `SquidCore`, as the design's module boundaries ask: `SourceAnnotations`, `SymbolOutline`, `TokenClassification`, `AnalysisDiagnostic`, and `AnnotationTracker`, which keeps symbols, tokens, and diagnostics apart and accepts answers for the same or a newer revision. `Workspace` reads text and code files, indexes them by key and by marker ID, never assigns them a provisional ID, and inserts a marker only for `createLink` or a move plan. `DocumentAnalyzer` presents both. 217 source files, 2956 regions, 6999 lines, all at 100% coverage.
 
 ## Phase I: Optional LSP analysis
 

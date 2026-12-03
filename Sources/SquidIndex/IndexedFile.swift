@@ -80,6 +80,8 @@ struct IndexedFile: Sendable, Equatable {
                     continue
                 case .thematicBreak:
                     continue
+                case .verbatim:
+                    continue
                 case .raw:
                     continue
             }

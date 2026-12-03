@@ -19,6 +19,8 @@ extension Block {
                 return span
             case .transclusion(let transclusion):
                 return transclusion.span
+            case .verbatim(let verbatim):
+                return verbatim.span
             case .raw(let raw):
                 return raw.span
         }

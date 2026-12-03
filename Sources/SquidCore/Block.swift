@@ -8,5 +8,6 @@ public enum Block: Sendable, Equatable {
     case table(Table)
     case thematicBreak(SourceSpan?)
     case transclusion(TransclusionBlock)
+    case verbatim(VerbatimBlock)
     case raw(RawBlock)
 }

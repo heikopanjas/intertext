@@ -34,6 +34,8 @@ func stripSpans(_ block: Block) -> Block {
                 return block
             }
             return .transclusion(TransclusionBlock(link: link, displayMode: transclusion.displayMode, selection: transclusion.selection))
+        case .verbatim(let verbatim):
+            return .verbatim(VerbatimBlock(text: verbatim.text))
         case .raw(let raw):
             return .raw(RawBlock(format: raw.format, text: raw.text, span: nil))
     }

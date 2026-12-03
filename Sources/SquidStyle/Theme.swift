@@ -97,6 +97,9 @@ public struct Theme: Sendable, Equatable {
                     blockStyle.transclusionDisplay = displayMode
                 }
                 return StyledBlock(textStyle: styles.text, blockStyle: blockStyle, inlines: self.styledInlines(transclusion.link.label, inherited: styles.text))
+            case .verbatim:
+                let styles = self.resolvedStyles(for: .verbatim, inherited: inherited)
+                return StyledBlock(textStyle: styles.text, blockStyle: styles.block)
             case .raw:
                 return StyledBlock(textStyle: inherited, blockStyle: BlockStyle())
         }

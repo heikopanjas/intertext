@@ -4,6 +4,37 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.13.0, 19:51 CET, phase h text and code documents)
+
+- implemented phase h of `Docs/implementation_plan.md`: `SourceFormat` gained `.text` and
+  `.code`; `Normalizer().normalize(text:)` projects plain text into one new
+  `Block.verbatim` and `normalize(code:language:)` projects code into one whole-file
+  `CodeBlock`, with a `.verbatim` style selector and presentation kind
+- decided both projections keep the source byte for byte, crlf included, and always have
+  one block; rationale: the design asks for verbatim content and exact round trips, and an
+  empty file still needs a place for the caret
+- new `SquidCode` target: `LanguageTable` (built-in languages by extension and file name,
+  plain text extensions, extended by appending), `CommentSyntax` (prefix and optional
+  suffix, so css and html can carry a marker), and `CodeHeader`, which reads the
+  `squid-id:` marker from the first three lines and builds the insertion edit
+- the marker counts on the first line, or after a shebang, an encoding declaration, or
+  both; rationale: those lines must stay first in their languages, and reading three lines
+  keeps the cost independent of file size
+- annotation models live in `SquidCore`, not `SquidCode`: `SourceAnnotations`,
+  `SymbolOutline` (hierarchical or flat, never rebuilt), `TokenClassification`,
+  `AnalysisDiagnostic`, and `AnnotationTracker`; rationale: the design's module
+  boundaries put annotations in the core so a later lsp module needs no code-file identity
+- the tracker keeps symbols, tokens, and diagnostics apart and accepts answers for the
+  same or a newer revision; rationale: analyses deliver them separately, and a server may
+  report again for the same revision
+- `Workspace` reads text and code files, indexes them by key and by marker id, gives them
+  no provisional id, and inserts a marker only for `createLink` or a move plan; links can
+  only be inserted into org and markdown files; `.txt` no longer throws
+  `unsupportedFormat`, other unknown extensions still do
+- `DiagnosticSeverity` is now `Hashable`; `SourceLine.split` takes an optional line limit
+- version bump: 0.12.0 to 0.13.0 (MINOR - new api; new enum cases are source-breaking for
+  exhaustive switches, which pre-1.0 minor bumps allow)
+
 ### 2026-12-03 (v0.12.0, 18:46 CET, prose line indentation)
 
 - fixed prose keeping the indentation of its lines: a list item's continuation

@@ -148,6 +148,11 @@ Squid/
       TextSnapshot.swift
       TextTree.swift
       TextPosition.swift
+
+    SquidCode/
+      LanguageTable.swift
+      CommentSyntax.swift
+      CodeHeader.swift
 ```
 
 `SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions, link creation, and move plans. Since v0.9.0 it also expands transclusions.
@@ -157,6 +162,8 @@ Squid/
 `SquidEditor` (since v0.11.0) adds editing sessions on top of `SquidText`: commands, revision-checked change sets, undo history, and per-view selections.
 
 `SquidText` (since v0.10.0) depends only on `SquidCore`. It holds source text as immutable snapshots and converts between byte offsets, `SourceLocation`s, and LSP positions. The `SquidTextBenchmark` executable in `Benchmarks/` times it and is not part of the library product.
+
+`SquidCode` (since v0.13.0) depends only on `SquidCore`. It knows the languages Squid recognizes by file name, their comment syntax, and the `squid-id:` marker that gives a source code file its ID. `SquidNormalize`, `SquidWorkspace`, and `SquidPresentation` use it for text and code documents.
 
 This keeps parsing, semantics, typography, indexing, references, and editor behavior separate.
 
@@ -223,6 +230,8 @@ public enum Block: Sendable, Equatable {
     case quote([Block])
     case table(Table)
     case thematicBreak(SourceSpan?)
+    case transclusion(TransclusionBlock)
+    case verbatim(VerbatimBlock)
     case raw(RawBlock)
 }
 ```
@@ -246,7 +255,9 @@ public enum Inline: Sendable, Equatable {
 
 The semantic AST should be suitable for analysis, rendering, indexing, and editor operations.
 
-### Verbatim content and analysis annotations (planned)
+### Verbatim content and analysis annotations
+
+Status: the projections and annotation models are implemented in v0.13.0; analysis that produces annotations waits for the optional LSP module. `SourceFormat` has `.text` and `.code`, with a code document's language in `SourceIdentity.language`. `Normalizer().normalize(text:)` projects plain text into one `VerbatimBlock`, a new `Block.verbatim` case, and `normalize(code:language:)` projects a code file into one whole-file `CodeBlock`. Both keep the source byte for byte, line terminators included: unlike a code block inside org or Markdown, the whole-file block isn't normalized to LF, so its origin maps every offset to itself. Both projections always have one block, so an empty file still has a place for the caret. The annotation models live in `SquidCore`: `SourceAnnotations` (symbols as a hierarchical or flat `SymbolOutline`, `TokenClassification`s, `AnalysisDiagnostic`s, each over UTF-8 ranges of one revision, each `nil` when the analysis didn't produce it), and `AnnotationTracker`, which keeps each kind separately and replaces it only with an answer for the same or a newer revision. A kind reports `unavailable`, `current`, or `stale` with the revision it describes.
 
 General text needs an explicit verbatim content representation that retains whitespace and line layout. Do not infer headings, links, lists, emphasis, or prose paragraphs from it. Keep its content exact rather than applying the existing prose normalization rules.
 
@@ -464,6 +475,7 @@ public enum StyleSelector: Sendable, Hashable {
     case paragraph
     case heading(level: Int)
     case codeBlock
+    case verbatim
     case inlineCode
     case quote
     case list(depth: Int)
@@ -479,7 +491,7 @@ public enum TransclusionTargetKind: Sendable, Hashable {
 }
 ```
 
-`.quote` selects block quotes. `.transclusion` selects the frame around transcluded content, by what the transclusion targets; heading anchors count as `.section`. A rule for it can set the display mode through `BlockStyle.transclusionDisplay: TransclusionDisplayMode?`, along with the frame's indent, border, and citation. A display mode written in the source overrides the rule. With no rule and no override, the display mode is `.full`. The transcluded content itself is styled by the showing document's normal rules; there are no "inside a transclusion" selectors.
+`.quote` selects block quotes. `.verbatim` selects a plain text document's one verbatim block; a source code file is styled by `.codeBlock`. `.transclusion` selects the frame around transcluded content, by what the transclusion targets; heading anchors count as `.section`. A rule for it can set the display mode through `BlockStyle.transclusionDisplay: TransclusionDisplayMode?`, along with the frame's indent, border, and citation. A display mode written in the source overrides the rule. With no rule and no override, the display mode is `.full`. The transcluded content itself is styled by the showing document's normal rules; there are no "inside a transclusion" selectors.
 
 Example style rule:
 
@@ -784,7 +796,14 @@ Every update is labeled with its reason (`rewritePath`, `convertToID`, `anchorCa
 
 Since v0.9.0, a path link with an anchor follows a move across roots too: it becomes an `id:` link to the heading or block the anchor matched, which gets a new ID if it has none. Each element gets one ID however many links need it. Only an anchor that matches nothing gets `anchorCannotFollow`.
 
-General text and source files participate in indexing through the same shared source-document model. Their identity is opt-in: a supported language can carry a `squid-id:` marker in a line comment, such as `// squid-id: 3f2a…` or `# squid-id: 3f2a…`, on the first line or after a shebang or encoding line. Squid knows the comment syntax of common languages, and the caller can add more. Squid never inserts this marker automatically; it adds one only when a caller asks to create an `id:` link to the file. Plain text, and languages without a known comment syntax, have no ID: they are indexed by `FileKey`, path links reach them, and moves are handled by path rewrites. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
+General text and source files participate in indexing through the same shared source-document model (implemented in v0.13.0). Their identity is opt-in: a supported language can carry a `squid-id:` marker in a line comment, such as `// squid-id: 3f2a…` or `# squid-id: 3f2a…`, on the first line or after a shebang or encoding line. Squid knows the comment syntax of common languages, and the caller can add more. Squid never inserts this marker automatically; it adds one only when a caller asks to create an `id:` link to the file. Plain text, and languages without a known comment syntax, have no ID: they are indexed by `FileKey`, path links reach them, and moves are handled by path rewrites. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
+
+How it works since v0.13.0:
+
+- `LanguageTable` lists the built-in languages with their language-server identifiers, file extensions, whole file names such as `Makefile`, and comment syntax, plus the plain text extensions (`.txt`, `.text`). A caller appends entries; the last match wins. A comment syntax is a prefix with an optional suffix, so languages with only block comments, such as CSS (`/* squid-id: … */`) and HTML (`<!-- squid-id: … -->`), can carry a marker on one line. JSON has no comments and no ID.
+- `CodeHeader` reads only the first three lines. The marker is the first line, or follows a shebang (`#!`), an encoding declaration, or a shebang and then an encoding declaration. An encoding declaration is a comment containing `coding:` or `coding=` (Python, Ruby, Emacs, Vim), an XML declaration, or a CSS `@charset` rule. A marker anywhere else is ordinary code. An unusable marker value gets an error diagnostic, as other ID carriers do.
+- `Workspace.update(file:source:)` reads `.org` and Markdown files as before, a file the language table recognizes as code, and a plain text extension as text. Anything else still throws `unsupportedFormat`. Text and code files get no provisional ID and no entry in `idInsertions`.
+- `createLink(to: .document(file), …)` on a code file without a marker returns the marker insertion with the link, after the shebang and encoding lines and with the file's own line terminator; a move across roots does the same through `MovePlan.idInsertions`. Plain text, code without comment syntax, and a file with an unusable marker get no `id:` link. Links can only be inserted into org and Markdown files.
 
 ## Referenceable Fragments and Transclusion
 
@@ -1117,6 +1136,8 @@ This list outlines the extension's capabilities, not its order. The milestones s
 3. Implement the optional `SquidLSP` module with document synchronization, symbols, semantic tokens, and diagnostics.
 4. Connect available analysis to typography, indexing, and temporary referenceable regions. Define durable fragment reconciliation before supporting persistent symbol transclusions across revisions.
 
+Status: steps 1 and 2 are done in v0.13.0 (Phase H of the implementation plan), with the opt-in identity from [Rename and move](#rename-and-move). Text and code projections, whole-file presentation, and revision-bound annotation models exist; step 3, the LSP module, is optional and not started.
+
 Each new source target needs a matching test target under the existing coverage gate. Acceptance scenarios include:
 
 - exact source round trips for empty files, tabs, blank lines, trailing spaces, mixed line endings, and missing final newlines
@@ -1167,9 +1188,10 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 
 - `SquidCore`: format-neutral source identity, revisions, byte ranges, annotations, and semantic document values; no frontend or LSP process dependency.
 - `SquidText` (since v0.10.0): indexed editable text storage, immutable snapshots, and coordinate conversion; depends only on `SquidCore`.
+- `SquidCode` (since v0.13.0): recognized languages, comment syntax, and the `squid-id:` marker of source code files; depends only on `SquidCore`. The annotation models it doesn't need live in `SquidCore`, as this list asks, so an LSP module can produce them without depending on code-file identity.
 - `SquidNormalize`: retain existing normalization and produce source mappings alongside semantic projections. Parser adapters stay in the format modules or integration layer.
 - `SquidStyle`: resolve user rules into platform-neutral resolved styles. Mapping them to terminal attributes or a graphical text stack is the frontend's job.
-- `SquidPresentation` (since v0.12.0): the analysis adapter, content runs, decorations, and source-to-presentation mappings, with no terminal or graphical geometry. It depends on `SquidCore`, `SquidText`, and `SquidStyle`, and on the format parsers and `SquidNormalize`, which the adapter runs.
+- `SquidPresentation` (since v0.12.0): the analysis adapter, content runs, decorations, and source-to-presentation mappings, with no terminal or graphical geometry. It depends on `SquidCore`, `SquidText`, and `SquidStyle`, and on the format parsers, `SquidNormalize`, and `SquidCode`, which the adapter runs.
 - `SquidEditor`: coordinate editing sessions, commands, history, and view state above text storage and presentation; consume format analysis through an explicit adapter contract. Preserve `EditorModel` as a compatible data projection during migration. Since v0.11.0 it depends on `SquidText` and holds `EditingSession`.
 - `SquidIndex` / `SquidReferences`: consume current analysis for indexing, resolution, and reference updates. Proposed `SquidLSP` remains optional and supplies annotations through the same analysis boundary.
 - Frontends live in separate projects outside this repository. Each owns its event loop, platform resources, layout, and rendering.
@@ -1260,7 +1282,7 @@ Status: done in v0.12.0, in the new `SquidPresentation` target, for org and Mark
 
 - Origin maps live beside normalization, as decided: `NormalizationResult.origins` holds a `BlockOrigin` per block, mirroring the document the way `StyledDocument` does. Text runs, inline code, raw text, and code bodies carry `TextOrigin` segments that tile their normalized text. A segment whose text and source have the same length maps every offset; a CRLF normalized to LF gets a one-byte segment whose ends map to the ends of the CRLF. Stripped code indentation, and the spaces and tabs that prose drops from the start of its lines, show as gaps between segments. `Document` is unchanged.
 - `DocumentAnalyzer` parses, normalizes, and resolves styles for one `SourceDocument` value. It is a pure function, so a host runs it in the background while editing continues on the session.
-- `PresentationSnapshot` holds the document URI, the revision, the semantic content, diagnostics, and flat `PresentationBlock`s in reading order. Each block has a kind (heading with TODO keyword and tags, paragraph, code block, transclusion line, table, thematic break, raw), the containers around it (list items with index and whether the block shows the marker, quotes, transclusion frames), resolved text and block styles, its source range, and `PresentationRun`s of styled text with decorations (link, image, inline code, raw) and origins. Decorations and kinds hold no source positions.
+- `PresentationSnapshot` holds the document URI, the revision, the semantic content, diagnostics, and flat `PresentationBlock`s in reading order. Each block has a kind (heading with TODO keyword and tags, paragraph, code block, transclusion line, table, thematic break, verbatim text since v0.13.0, raw), the containers around it (list items with index and whether the block shows the marker, quotes, transclusion frames), resolved text and block styles, its source range, and `PresentationRun`s of styled text with decorations (link, image, inline code, raw) and origins. Decorations and kinds hold no source positions.
 - `sourceOffset(at:affinity:)` and `position(forSource:affinity:)` map between block-text offsets and source offsets. A `MappingAffinity` picks the side of hidden markup: in `**hello**`, the end of `hello` maps to offset 7 with `.preceding` and to 9 with `.following`; an offset inside the `**` snaps to the nearest run. Rendered editing is possible exactly where `sourceOffset` answers.
 - A transclusion shows its own line, with the link label as runs, followed by the transcluded blocks in a `.transclusion` container. The caller supplies those blocks, for example from `Workspace.expand`; they are marked generated, have no source range or origins, and are styled with the same theme. Nested transclusions inside them show as their own lines without further expansion.
 - `PresentationTracker` keeps one document's newest presentation. It rejects results for other documents and results not newer than the shown one, reports whether the shown revision is current, and returns a `PresentationUpdate` with the changed block ranges, found by comparing blocks with their source offsets rebased to zero, so blocks an edit only moved don't count as changed.
@@ -1313,6 +1335,7 @@ Known limitations, accepted for now:
 - **Tables and block quotes** can't be fragments until their parsers exist.
 - **Spans in transcluded content** are relative to the selected text, not the target file. Presentation snapshots show transcluded content unmapped and read-only; mapping it back to the target file, so it can be edited in place, isn't planned yet.
 - **Plain text, and code in languages without a known comment syntax,** have no stable ID; only path links reach them.
+- **Whole-file projections** are one block with one run, so a large text or code file is projected, styled, and presented as a whole on every revision. Phase K's measurements decide whether that needs splitting.
 - **Typography can't be verified inside Squid.** Squid has no frontend, so its precise-typography goal covers only the resolved style values. Whether they produce the intended layout shows only in the first editor built on Squid, outside this repository.
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:

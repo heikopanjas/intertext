@@ -1,3 +1,4 @@
+import SquidCode
 import SquidCore
 import SquidMarkdown
 import SquidOrg
@@ -5,7 +6,8 @@ import SquidOrg
 /// Where a document ID goes in each format, and the edit that puts it there.
 extension Workspace {
     /// Whether the file already has an ID carrier, usable or not: an `:ID:` property in the
-    /// file-level drawer, or an `id` key in the front matter.
+    /// file-level drawer, an `id` key in the front matter, or a `squid-id:` marker in a source
+    /// code file's header. Plain text has none.
     static func hasIDCarrier(_ tree: ParsedSyntaxTree) -> Bool {
         switch tree {
             case .org(let orgTree):
@@ -18,13 +20,21 @@ extension Workspace {
                     return false
                 }
                 return frontMatter.entries.contains { $0.key.lowercased() == "id" }
+            case .text:
+                return false
+            case .code(let source, let language):
+                guard let comment = language.comment else {
+                    return false
+                }
+                return CodeHeader(source: source, comment: comment).marker != nil
         }
     }
 
     /// The edit that writes `id` into a file without an ID carrier: a new line in the existing
-    /// drawer or front matter, or a new drawer or front matter at the top of the file, using
-    /// the file's own line terminator.
-    static func idInsertion(_ id: String, into tree: ParsedSyntaxTree) -> SourceEdit {
+    /// drawer or front matter, a new drawer or front matter at the top of the file, or a
+    /// `squid-id:` marker after a code file's shebang and encoding lines, using the file's own
+    /// line terminator. `nil` for plain text and for code in a language without comments.
+    static func idInsertion(_ id: String, into tree: ParsedSyntaxTree) -> SourceEdit? {
         switch tree {
             case .org(let orgTree):
                 if let drawer = Self.fileDrawer(orgTree) {
@@ -38,6 +48,10 @@ extension Workspace {
                 }
                 let newline = Self.newline(of: markdownTree.source)
                 return SourceEdit(range: SourceSpan(start: .start, end: .start), replacement: "---\(newline)id: \(id)\(newline)---\(newline)")
+            case .text:
+                return nil
+            case .code(let source, let language):
+                return language.comment.map { CodeHeader(source: source, comment: $0).markerInsertion(id: id) }
         }
     }
 
@@ -109,11 +123,11 @@ extension Workspace {
                             let newline = Self.newline(of: orgTree.source)
                             return Self.line(":PROPERTIES:\(newline):ID: \(id)\(newline):END:", after: heading.planning?.span ?? heading.span, in: orgTree.source)
                         case .paragraph(let paragraph) where paragraph.span == span:
-                            return Self.line("#+ATTR_SQUID: :id \(id)", above: span, in: orgTree.source)
+                            return Self.line("#+ATTR_SQUID: :id \(id)", above: paragraph.span, in: orgTree.source)
                         case .list(let list) where list.span == span:
-                            return Self.line("#+ATTR_SQUID: :id \(id)", above: span, in: orgTree.source)
+                            return Self.line("#+ATTR_SQUID: :id \(id)", above: list.span, in: orgTree.source)
                         case .sourceBlock(let block) where block.span == span:
-                            return Self.line("#+ATTR_SQUID: :id \(id)", above: span, in: orgTree.source)
+                            return Self.line("#+ATTR_SQUID: :id \(id)", above: block.span, in: orgTree.source)
                         default:
                             continue
                     }
@@ -121,6 +135,10 @@ extension Workspace {
                 return nil
             case .markdown(let markdownTree):
                 return Self.markdownIDInsertion(id, for: element, in: markdownTree.nodes, source: markdownTree.source, topLevel: true)
+            case .text:
+                return nil
+            case .code:
+                return nil
         }
     }
 
@@ -132,18 +150,18 @@ extension Workspace {
         for node in nodes {
             switch node {
                 case .heading(let heading) where heading.span == span && element.isListItem == false:
-                    return SourceEdit(range: SourceSpan(start: span.end, end: span.end), replacement: " " + comment)
+                    return SourceEdit(range: SourceSpan(start: heading.span.end, end: heading.span.end), replacement: " " + comment)
                 case .paragraph(let paragraph) where paragraph.span == span && element.isListItem == false:
-                    return SourceEdit(range: SourceSpan(start: span.end, end: span.end), replacement: " " + comment)
+                    return SourceEdit(range: SourceSpan(start: paragraph.span.end, end: paragraph.span.end), replacement: " " + comment)
                 case .fencedCodeBlock(let block) where block.span == span && element.isListItem == false:
-                    return Self.line(comment, above: span, in: source)
+                    return Self.line(comment, above: block.span, in: source)
                 case .list(let list):
                     if list.span == span, topLevel == true, element.isListItem == false {
-                        return Self.line(comment, above: span, in: source)
+                        return Self.line(comment, above: list.span, in: source)
                     }
                     for item in list.items {
                         if item.span == span, element.isListItem == true {
-                            return Self.append(" " + comment, toLineAt: span.start, in: source)
+                            return Self.append(" " + comment, toLineAt: item.span.start, in: source)
                         }
                         if let nested = Self.markdownIDInsertion(id, for: element, in: item.blocks.filter(Self.isList), source: source, topLevel: false) {
                             return nested

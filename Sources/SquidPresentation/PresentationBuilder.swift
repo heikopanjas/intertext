@@ -47,6 +47,9 @@ struct PresentationBuilder {
                 self.blocks.append(leaf(.transclusion, runs: Self.runs(transclusion.link.label, styles: style.inlines, origins: origin.inlines, decorations: [link])))
                 let content = Document(blocks: self.transclusions(transclusion))
                 self.add(content.blocks, styles: self.theme.resolve(content).blocks, origins: [], containers: containers + [.transclusion], isGenerated: true)
+            case .verbatim(let verbatim):
+                let run = PresentationRun(text: verbatim.text, textStyle: style.textStyle, origins: origin.text)
+                self.blocks.append(leaf(.verbatim, runs: [run]))
             case .raw(let raw):
                 let run = PresentationRun(text: raw.text, textStyle: style.textStyle, decorations: [.raw], origins: origin.text)
                 self.blocks.append(leaf(.raw, runs: [run]))

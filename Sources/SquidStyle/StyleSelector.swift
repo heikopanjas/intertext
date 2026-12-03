@@ -6,6 +6,8 @@ public enum StyleSelector: Sendable, Hashable {
     case paragraph
     case heading(level: Int)
     case codeBlock
+    /// The verbatim block of a plain text document.
+    case verbatim
     case inlineCode
     case emphasis
     case strong

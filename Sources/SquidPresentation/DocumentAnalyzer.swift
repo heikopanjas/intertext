@@ -1,3 +1,4 @@
+import SquidCode
 import SquidCore
 import SquidMarkdown
 import SquidNormalize
@@ -15,19 +16,24 @@ import SquidText
 /// it.
 public struct DocumentAnalyzer: Sendable {
     public let theme: Theme
+    /// The languages whose comment syntax finds a code document's `squid-id:` marker.
+    public let languages: LanguageTable
     private let transclusions: @Sendable (TransclusionBlock) -> [Block]
 
     /// - Parameters:
     ///   - theme: The rules that style the presentation.
+    ///   - languages: The languages to recognize; the built-in ones by default.
     ///   - transclusions: The blocks to show for a transclusion, such as a workspace's
     ///     expansion of it; empty when the target is unavailable.
-    public init(theme: Theme = Theme(), transclusions: @escaping @Sendable (TransclusionBlock) -> [Block] = { _ in return [] }) {
+    public init(theme: Theme = Theme(), languages: LanguageTable = LanguageTable(), transclusions: @escaping @Sendable (TransclusionBlock) -> [Block] = { _ in return [] }) {
         self.theme = theme
+        self.languages = languages
         self.transclusions = transclusions
     }
 
-    /// The presentation of `document`'s current text. org and Markdown are parsed; any
-    /// other format is shown verbatim as one raw block.
+    /// The presentation of `document`'s current text. org and Markdown are parsed; plain
+    /// text becomes one verbatim block and source code one code block, both exactly as
+    /// written. An unknown format is shown verbatim as one raw block.
     public func analyze(_ document: SourceDocument) -> PresentationSnapshot {
         let source = document.text.string
         let result: NormalizationResult
@@ -36,6 +42,11 @@ public struct DocumentAnalyzer: Sendable {
                 result = Normalizer().normalize(org: OrgParser().syntaxTree(source))
             case .markdown:
                 result = Normalizer().normalize(markdown: MarkdownParser().syntaxTree(source))
+            case .text:
+                result = Normalizer().normalize(text: source)
+            case .code:
+                let language = document.identity.language.map { self.languages.language(id: $0) ?? CodeLanguage(id: $0) }
+                result = Normalizer().normalize(code: source, language: language)
             case .unknown:
                 result = Self.verbatim(source, format: document.identity.format)
         }

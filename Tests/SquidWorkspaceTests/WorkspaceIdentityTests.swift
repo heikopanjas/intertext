@@ -84,11 +84,11 @@ struct WorkspaceIdentityTests {
         #expect(workspace.idInsertions.isEmpty == true)
     }
 
-    @Test
-    func unsupportedFormatsThrow() {
+    @Test(arguments: ["a.png", "README", ".profile"])
+    func unsupportedFormatsThrow(path: String) {
         var workspace = self.workspace()
-        #expect(throws: WorkspaceError.unsupportedFormat(self.key("a.txt"))) {
-            try workspace.update(file: self.key("a.txt"), source: "x")
+        #expect(throws: WorkspaceError.unsupportedFormat(self.key(path))) {
+            try workspace.update(file: self.key(path), source: "x")
         }
     }
 

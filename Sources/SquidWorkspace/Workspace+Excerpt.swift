@@ -41,6 +41,9 @@ extension Workspace {
                 case .codeBlock(var codeBlock):
                     codeBlock.text = Self.truncated(codeBlock.text, budget: &budget)
                     result.append(.codeBlock(codeBlock))
+                case .verbatim(var verbatim):
+                    verbatim.text = Self.truncated(verbatim.text, budget: &budget)
+                    result.append(.verbatim(verbatim))
                 case .list(var list):
                     var items: [ListItem] = []
                     for var item in list.items where budget > 0 {

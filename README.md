@@ -13,10 +13,10 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.12.0). Parsing, normalization, style resolution, the
-> document index, transclusion, source text storage, headless editing sessions, and mapped
-> presentation work; general text and code documents are not implemented yet. Public APIs
-> may change between minor versions until 1.0.
+> **Status:** early development (v0.13.0). Parsing, normalization, style resolution, the
+> document index, transclusion, source text storage, headless editing sessions, mapped
+> presentation, and verbatim text and code documents work; analysis through language
+> servers is not implemented yet. Public APIs may change between minor versions until 1.0.
 
 ## Features
 
@@ -70,6 +70,14 @@ the parser, decide its font, size, weight, and spacing.
   bytes, with an affinity for the hidden markup around `**bold**`. Transcluded content is
   shown read-only. `PresentationTracker` keeps late background results from replacing
   newer ones and reports which blocks changed.
+- **Text and code documents.** Plain text becomes one verbatim block and a source file one
+  whole-file code block, both byte for byte, so tabs, trailing spaces, mixed line endings,
+  and a missing final newline survive, and org or Markdown markup in plain text stays text.
+  A `LanguageTable` you can extend recognizes common languages by file name. A code file
+  can opt into a stable ID with a `squid-id:` comment on its first line, after any shebang
+  or encoding line; Squid inserts one only when you link to the file by ID. Symbols, token
+  classes, and diagnostics from an analysis are tracked per source revision, so a late
+  answer never replaces a newer one.
 - **Safe fallback.** Constructs that are not yet supported are kept as raw blocks instead of
   being misread as paragraph text.
 - **Fully tested.** 100% line and region coverage across all source targets.
@@ -78,7 +86,7 @@ the parser, decide its font, size, weight, and spacing.
 
 - remaining org-mode and Markdown constructs (tables, block quotes, images, setext
   headings, timestamps, and more)
-- verbatim general text and source code, with optional analysis through language servers
+- optional code analysis through language servers, feeding the annotation models
 - incremental analysis, so presentation keeps up with typing in large documents
 
 The full architecture and roadmap are in
@@ -189,11 +197,24 @@ print(snapshot.blocks[0].text)  // "hello world"
 print(snapshot.sourceOffset(at: PresentationPosition(block: 0, offset: 5), affinity: .preceding) ?? -1)  // 7, inside the **
 ```
 
+Give a script a stable ID. Squid reads the marker and returns the edit that adds one:
+
+```swift
+import SquidCode
+
+let script = "#!/usr/bin/env python3\nprint(1)\n"
+let python = LanguageTable().language(forPath: "tools/build.py")
+let header = CodeHeader(source: script, comment: python?.comment ?? CommentSyntax(prefix: "#"))
+print(header.marker == nil)  // true: no ID yet
+print(header.markerInsertion(id: "build-tool").replacement)  // "# squid-id: build-tool\n", after the shebang
+print(Normalizer().normalize(code: script, language: python).document.blocks.count)  // 1, the whole file
+```
+
 ## Modules
 
 | Module | Purpose |
 |---|---|
-| `SquidCore` | Semantic document model, source locations, diagnostics, shared scanning |
+| `SquidCore` | Semantic document model, source locations, diagnostics, analysis annotations, shared scanning |
 | `SquidOrg` | org-mode parser and syntax tree |
 | `SquidMarkdown` | Markdown parser and syntax tree |
 | `SquidNormalize` | Converts both syntax trees into the semantic model |
@@ -204,6 +225,7 @@ print(snapshot.sourceOffset(at: PresentationPosition(block: 0, offset: 5), affin
 | `SquidWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
 | `SquidPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, and source mappings |
 | `SquidText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
+| `SquidCode` | Languages by file name, comment syntax, and the `squid-id:` marker of source code files |
 
 The `Squid` library product includes all modules.
 

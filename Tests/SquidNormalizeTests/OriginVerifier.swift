@@ -32,6 +32,8 @@ struct OriginVerifier {
                 }
             case .codeBlock(let code):
                 self.verify(text: code.text, origin.text)
+            case .verbatim(let verbatim):
+                self.verify(text: verbatim.text, origin.text)
             case .raw(let raw):
                 self.verify(text: raw.text, origin.text)
             case .transclusion(let transclusion):
@@ -62,7 +64,7 @@ struct OriginVerifier {
     }
 
     /// The origins tile `text`, and each one covers the same bytes in the source, apart from
-    /// line terminators normalized to LF.
+    /// line terminators normalized to LF; verbatim text keeps even those.
     private func verify(text: String, _ origins: [TextOrigin]) {
         let bytes = Array(text.utf8)
         var expected = 0
@@ -72,7 +74,8 @@ struct OriginVerifier {
             let normalized = Array(bytes[origin.text])
             let original = Array(self.source[origin.source])
             if origin.mapsEveryOffset == true {
-                #expect(normalized == original.map { $0 == 0x0D ? 0x0A : $0 })
+                #expect(normalized.count == original.count)
+                #expect(zip(normalized, original).allSatisfy { $0 == $1 || ($0 == 0x0A && $1 == 0x0D) })
             }
             else {
                 #expect(normalized == [0x0A])

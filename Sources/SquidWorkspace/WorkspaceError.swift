@@ -2,6 +2,6 @@ import SquidIndex
 
 /// Errors a workspace reports instead of indexing a file.
 public enum WorkspaceError: Error, Sendable, Equatable {
-    /// The file's extension isn't `.org`, `.md`, or `.markdown`.
+    /// The file isn't org, Markdown, plain text, or a language in the workspace's table.
     case unsupportedFormat(FileKey)
 }

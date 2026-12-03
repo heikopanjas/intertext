@@ -5,19 +5,21 @@ import SquidIndex
 extension Workspace {
     /// The edits that insert a link or transclusion to `destination` into `file` at `location`.
     ///
-    /// A target without an ID gets one: a document its pending provisional ID, a heading or
-    /// block a new ID inserted into its file. A transclusion is inserted as its own line, so
-    /// `location` should be a line start.
+    /// A target without an ID gets one: an org or Markdown document its pending provisional
+    /// ID, a source code file a new `squid-id:` marker, a heading or block a new ID inserted
+    /// into its file. A transclusion is inserted as its own line, so `location` should be a
+    /// line start.
     /// - Parameters:
     ///   - destination: The document, heading, or block to point at.
-    ///   - file: The file to insert into; its format decides the syntax.
+    ///   - file: The org or Markdown file to insert into; its format decides the syntax.
     ///   - location: Where to insert.
     ///   - label: The link label; empty for none.
     ///   - kind: A link or a transclusion.
-    /// - Returns: The edits, or `nil` when `file` or the target isn't in the workspace, or the
-    ///   target can't carry an ID (an org list item, or a document whose ID is unusable).
+    /// - Returns: The edits, or `nil` when `file` or the target isn't in the workspace, `file`
+    ///   is plain text or code, or the target can't carry an ID: an org list item, a document
+    ///   whose ID is unusable, plain text, or code in a language without comments.
     public func createLink(to destination: LinkDestination, in file: FileKey, at location: SourceLocation, label: String, kind: LinkKind) -> LinkCreation? {
-        guard let source = self.files[file] else {
+        guard let source = self.files[file], source.tree.isProse == true else {
             return nil
         }
         var generated: [TargetElement: (id: String, insertion: FileEdit?)] = [:]
@@ -35,15 +37,41 @@ extension Workspace {
     func targetID(for destination: LinkDestination, generated: inout [TargetElement: (id: String, insertion: FileEdit?)]) -> (id: String, insertion: FileEdit?)? {
         switch destination {
             case .document(let file):
-                guard let target = self.files[file], let id = target.document.id else {
+                guard let target = self.files[file] else {
                     return nil
                 }
-                return (id, target.idInsertion.map { FileEdit(file: file, edit: $0) })
+                if let id = target.document.id {
+                    return (id, target.idInsertion.map { FileEdit(file: file, edit: $0) })
+                }
+                return self.requestedID(of: file, target: target, generated: &generated)
             case .element(let file, let span):
                 return self.elementID(TargetElement(file: file, span: span, isListItem: false), generated: &generated)
             case .listItem(let file, let span):
                 return self.elementID(TargetElement(file: file, span: span, isListItem: true), generated: &generated)
         }
+    }
+
+    /// A new ID for a document that gets one only on request: a source code file without a
+    /// marker. An org or Markdown document without an ID has an unusable carrier, since
+    /// every other one has a provisional ID, so it gets none.
+    private func requestedID(
+        of file: FileKey,
+        target: WorkspaceFile,
+        generated: inout [TargetElement: (id: String, insertion: FileEdit?)]
+    ) -> (id: String, insertion: FileEdit?)? {
+        guard target.tree.isProse == false, Self.hasIDCarrier(target.tree) == false else {
+            return nil
+        }
+        let element = TargetElement(file: file, span: nil, isListItem: false)
+        if let known = generated[element] {
+            return known
+        }
+        let id = self.makeID()
+        guard let edit = Self.idInsertion(id, into: target.tree) else {
+            return nil
+        }
+        generated[element] = (id, FileEdit(file: file, edit: edit))
+        return (id, FileEdit(file: file, edit: edit))
     }
 
     private func elementID(_ element: TargetElement, generated: inout [TargetElement: (id: String, insertion: FileEdit?)]) -> (id: String, insertion: FileEdit?)? {
