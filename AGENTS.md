@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 10:36 CET (v0.5.0)
+**Last updated:** 2026-12-03 11:15 CET (v0.5.0)
 
 <!-- {preamble} -->
 
@@ -169,17 +169,26 @@ testing, and concurrency skills) live in `.claude/skills/`.
 - **Planned cross-document links** (design settled 2026-12-03, see "Cross-Document Links" in
   `Docs/squid_software_design.md`): a document's identity is a stable ID stored in the file
   (org file-level `:PROPERTIES:` drawer `:ID:`, Markdown front matter `id`); paths are only
-  a lookup key. The index generates a UUID for a document without one and emits an
-  insertion edit that the host applies without prompting. Squid never writes files itself.
+  a lookup key. Files are indexed by `FileKey` (root plus path), separately from their
+  optional `DocumentID`, so duplicate or missing IDs never collapse entries. IDs are
+  printable, without whitespace, `[`, `]`, `<`, `>`, or `-->`. The index generates a UUID
+  for a document without one and emits an insertion edit that the caller applies as
+  routine maintenance; a present but unusable ID gets an error and no edit. Squid never
+  writes files and never asks a user anything.
   Path links resolve against the linking document's directory, exactly as written, and
   only inside its own workspace root; `id:` links resolve across all caller-supplied roots.
   Duplicate IDs produce warnings and `ambiguousID`, never automatic reassignment. One
   `LinkTarget` in `SquidIndex` serves links and transclusions; `ReferenceTarget` and
-  the `path` case go away. Rename/move produces link-rewriting transactions that the host
-  applies only after the user confirms. Headings share the document ID namespace (org
+  the `path` case go away. `DocumentLink` keeps the link's written address and its
+  destination span, and `.anchor` records which anchor kind matched. The index keys links
+  by address too, so an update re-resolves exactly the links whose address it changed.
+  Rename/move returns a plan (path rewrites, `id:` conversions where a path can't follow,
+  each with its reason and the post-move result if skipped); the caller picks what to
+  apply. Edits spanning two documents are one atomic change set. Headings share the document ID namespace (org
   heading `:PROPERTIES:` drawer; Markdown `<!-- id: … -->` at the end of the heading line,
-  removed from the title into `Heading.id`). Heading IDs are assigned only when Squid
-  creates a link to the heading. `id:` links follow a heading across documents; anchor
+  removed from the title into `Heading.id`). Heading IDs are assigned only when a caller
+  asks Squid to create a link or transclusion to the heading. Text and code files carry
+  an opt-in `squid-id:` line comment, inserted only on request; plain text has no ID. `id:` links follow a heading across documents; anchor
   links (`#slug`, `::*Title`, `::#custom-id`, and `::name` for org `#+NAME:` blocks)
   resolve to `.anchor` and break on rename; the first match in document order wins, with
   no plain-text search fallback. An anchor without a path searches the linking document.
@@ -189,13 +198,22 @@ testing, and concurrency skills) live in `.claude/skills/`.
   (paragraph, list, list item, code block, table, block quote), never a sub-block range.
   Fragment IDs join the shared ID namespace and are assigned on demand. org: affiliated
   keyword `#+ATTR_SQUID: :id` above the element (org list items are not addressable on
-  their own). Markdown: `<!-- id: … -->` inside a paragraph or list item, or on its own
-  line directly above any block. Transclusions use org-transclusion's `#+TRANSCLUDE:` in
+  their own). Markdown: `<!-- id: … -->` inside a paragraph, inside a list item's own
+  text (identifies the whole item), or on its own line directly above any block. The
+  first release supports paragraphs, lists, list items, and code blocks; tables and block
+  quotes follow their parsers. Transclusion options apply in a fixed order (content,
+  only-contents, lines, nested expansion, display mode), and cycle detection tracks
+  target identity, not documents. Transclusions use org-transclusion's `#+TRANSCLUDE:` in
   org and a link followed by `<!-- transclude … -->` in Markdown. They are always live (no
   stored copy), read-only where shown, styled by the showing document's theme, and expand
   nested transclusions up to a depth limit with cycle detection. The style engine picks
   the display mode unless the transclusion overrides it. Terminology: "transclusion" is
   this feature; "quote" means only the block quote construct (`Block.quote`)
+- **Planned style cascade** (decided 2026-12-03, see "Resolving overlapping rules" in
+  `Docs/squid_software_design.md`): rules set only the properties they name. Resolution
+  goes defaults, `.document`, enclosing blocks outermost first, then enclosing inlines
+  outermost first; the innermost setter wins, and among equal selectors the later rule
+  wins. Text properties inherit; block properties don't
 - **Source syntax ≠ document meaning ≠ visual appearance:** never let a parser hardcode font,
   size, weight, or spacing; the semantic model describes structure, the style engine decides
   rendering

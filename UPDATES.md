@@ -4,6 +4,30 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.5.0, 11:15 CET, design review fixes)
+
+- worked in the 16 findings of the external design review in `Docs/review_results.md`
+- style cascade: rules set only named properties; defaults, document, blocks, then
+  inlines, innermost wins, later rule wins among equal selectors; text properties
+  inherit, block properties don't
+- index: files keyed by `FileKey` (root and path) apart from their optional id, so
+  duplicates and missing ids don't collapse entries; links also keyed by address, so
+  updates re-resolve exactly the affected links in both directions
+- links keep their written address and destination span; anchors record their kind
+- headless wording: squid returns edits and move plans, the caller decides; move plans
+  include `id:` conversions for links a path can't follow, and show post-move results
+- cross-document edits (link plus id insertion) are atomic change sets in milestone 3
+- ids get a character set; present but unusable ids get an error and no edit
+- text and code files get an opt-in `squid-id:` line comment, inserted only on request
+- markdown markers in list items identify the whole item; first fragment release covers
+  paragraphs, lists, list items, and code blocks; `#+NAME:` parsing moved into phase 5
+- fixed transclusion option order and target-based cycle detection; marked the
+  text/code list as an outline; milestone 3 tests logical selections, not viewports;
+  updated the block and inline examples and the phase 3 span status
+- rationale: the review found contradictions and gaps, several caused by today's
+  headless decision invalidating user-confirmation flows
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
 ### 2026-12-03 (v0.5.0, 10:36 CET, typography verification limitation)
 
 - listed under known open issues that squid can't verify typography itself, because it

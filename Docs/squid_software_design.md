@@ -183,12 +183,12 @@ Core block model:
 ```swift
 public enum Block: Sendable, Equatable {
     case heading(Heading)
-    case paragraph([Inline])
+    case paragraph(Paragraph)
     case list(ListBlock)
     case codeBlock(CodeBlock)
     case quote([Block])
     case table(Table)
-    case thematicBreak
+    case thematicBreak(SourceSpan?)
     case raw(RawBlock)
 }
 ```
@@ -200,10 +200,12 @@ public enum Inline: Sendable, Equatable {
     case text(String)
     case emphasis([Inline])
     case strong([Inline])
+    case underline([Inline])
+    case strikethrough([Inline])
     case code(String)
     case link(Link)
     case image(Image)
-    case lineBreak
+    case lineBreak(SourceSpan?)
     case raw(RawInline)
 }
 ```
@@ -448,10 +450,34 @@ Example style rule:
 ```swift
 public struct StyleRule: Sendable, Equatable {
     public var selector: StyleSelector
-    public var textStyle: TextStyle
-    public var blockStyle: BlockStyle
+    /// Every property optional: a rule sets only what it names.
+    public var textStyle: TextStyleOverrides
+    public var blockStyle: BlockStyleOverrides
 }
 ```
+
+#### Resolving overlapping rules (decided 2026-12-03)
+
+A rule sets only the properties it names. Resolution produces a complete `TextStyle` and `BlockStyle` for every content run:
+
+1. Start from the built-in defaults, so every property has a value.
+2. Apply the `.document` rule.
+3. Apply the rules for each enclosing block, outermost first: a list, then its list item's paragraph, for example.
+4. Apply the rules for each enclosing inline, outermost first: emphasis, then strong inside it.
+
+Each property takes its value from the last step that sets it, so the innermost matching rule wins. When two rules with the same selector both set a property, the one declared later wins, as in CSS. Text properties (font family, size, weight, line height, tracking) inherit through these steps. Block properties (spacing before and after, indent, border, `transclusionDisplay`) don't inherit; they come only from rules matching that block, or from the defaults.
+
+Example: strong text inside a level-1 heading.
+
+```text
+document:    family Iowan, size 15
+heading(1):  size 28, weight bold
+strong:      weight heavy
+
+result:      family Iowan (document), size 28 (heading), weight heavy (strong)
+```
+
+The current `TextStyle` makes every property required, and it carries the paragraph spacing values, which count as block properties here. Phase 4 splits it into rule-side overrides and the resolved style.
 
 The core principle:
 
@@ -528,11 +554,13 @@ id: 3f2a9c1e-7b4d-4e8a-9f0c-2d6b1a5e8c47
 
 Both need property drawer and front matter parsing, which is not yet implemented.
 
-Any non-empty string is a valid ID. Squid generates new IDs as UUIDs.
+A valid ID is a non-empty string of printable characters with no whitespace, no `[`, `]`, `<`, or `>`, and no `-->`. These limits let every carrier hold it unescaped: org drawer values, `#+ATTR_SQUID:`, front matter, HTML comments, and `id:` link destinations. Squid generates new IDs as UUIDs.
 
-When the index finds a document without an ID, it generates one and emits an edit that inserts it into that document. The host applies the edit without asking the user. Squid never writes files itself; load and save belong to the host (see Milestone 7). Until the host applies the edit, the index uses the generated ID.
+When the index finds a document without an ID, it generates one and emits an edit that inserts it. Squid is headless and never writes files; the caller applies the edit as routine maintenance. The edit is a transaction against the document's current revision, so an open document receives it through its editing session like any other change. Until the edit is applied, the index uses the generated ID.
 
-Two documents with the same ID, usually after a file was copied, each get a warning diagnostic, and `id:` links to that ID resolve as `ambiguousID`. Squid reassigns neither ID, because it can't tell which file is the copy.
+An ID that is present but unusable gets an error diagnostic, and Squid emits no edit for that file. That covers a value outside the character set, a front matter `id` whose value isn't a scalar, and a repeated `id` key or `:ID:` property. Until someone repairs it, the document has no ID: path links to it still work, and `id:` links can't reach it.
+
+Two documents with the same ID, usually after a file was copied, each get a warning diagnostic, and `id:` links to that ID resolve as `ambiguousID`. Squid reassigns neither ID, because it can't tell which file is the copy. The index keeps both files as separate entries (see [Document index](#document-index)).
 
 ### Heading identity
 
@@ -557,7 +585,7 @@ GitHub, pandoc, and other CommonMark renderers treat the comment as raw HTML and
 
 The Markdown heading parser recognizes the comment only at the end of a heading line, and the syntax tree keeps it byte-exact. `Normalizer` removes it from the title and stores the ID in a new `Heading.id: String?` field. org's heading drawer fills the same field, so nothing after normalization depends on the source format. Slugs for `#` anchors come from the title without the comment, so adding an ID never changes a heading's anchor. GitHub's own anchor generation is believed to ignore the comment too; verify before relying on it.
 
-Unlike document IDs, heading IDs are assigned on demand. Squid adds one only when someone creates a link to that heading through Squid, the way org's `org-id-get-create` does when storing a link. Giving every heading an ID would put a drawer or comment under every heading in every file. The new ID is a UUID, inserted by the same edit that creates the link.
+Unlike document IDs, heading IDs are assigned on demand. Squid adds one only when a caller asks it to create a link or transclusion to that heading, the way org's `org-id-get-create` does when storing a link. Giving every heading an ID would put a drawer or comment under every heading in every file. The new ID is a UUID. When the link and the heading are in different documents, the ID insertion and the link form one atomic change across both documents: both are checked against their documents' revisions, both apply or neither does, and undo reverts them together (see Milestone 3).
 
 A heading keeps its ID when it moves to another document, and `id:` links follow it: the index re-resolves them to the heading's new document. A heading without an ID can still be linked by anchor. Anchor links name a heading by title or slug, so renaming the heading breaks them, and they show up in the broken-link report. That is intended, since an anchor is a name, not an identity.
 
@@ -574,7 +602,20 @@ public struct WorkspaceRoot: Sendable, Hashable {
 }
 ```
 
-The index maps a root plus a root-relative path to a `DocumentID`. The ID itself has no root component.
+The index identifies each file by a `FileKey`: its root name plus its root-relative path. A file's `DocumentID`, if it has a usable one, is separate and has no root component. Keeping the two apart lets the index hold two files that claim the same ID, and files that have no ID at all.
+
+```swift
+public struct FileKey: Sendable, Hashable {
+    public var root: String
+    public var path: String
+}
+
+/// A resolved document: the file it lives in, and its ID if it has a usable one.
+public struct DocumentRef: Sendable, Hashable {
+    public var file: FileKey
+    public var id: DocumentID?
+}
+```
 
 ### Link syntax and resolution
 
@@ -607,7 +648,7 @@ Anchors select a heading or a named block inside the target document:
 
 An anchor without a path searches the linking document itself: Markdown `[Rules](#typography)`, and org `[[*Typography]]`, `[[#typography]]`, or `[[style-rules]]`. org's `#+NAME:` is a local, human-chosen label, often also used by Babel to refer to tables and source blocks. It is separate from the global fragment ID (see [Fragment ID syntax](#fragment-id-syntax)), and a block can have both.
 
-When several headings or blocks match, the first in document order wins, as in org. If the document resolves but nothing matches the anchor, the link is unresolved with reason `anchorNotFound`; Squid doesn't fall back to org's plain-text search. A matching anchor resolves to `.anchor(document, name)`. Like heading titles, a renamed `#+NAME:` breaks the anchor links that use it. An `id:` link that names a heading resolves to `.section(document, HeadingID)` (see [Heading identity](#heading-identity)).
+When several headings or blocks match, the first in document order wins, as in org. If the document resolves but nothing matches the anchor, the link is unresolved with reason `anchorNotFound`; Squid doesn't fall back to org's plain-text search. A matching anchor resolves to `.anchor(document, anchor)`, where `anchor` records which kind matched (see [Link model](#link-model)). The index also records the matched node's source span at the revision it indexed, so navigation and transclusion find the same node without matching again. Like heading titles, a renamed `#+NAME:` breaks the anchor links that use it. An `id:` link that names a heading resolves to `.section(document, HeadingID)` (see [Heading identity](#heading-identity)).
 
 ### Link model
 
@@ -622,11 +663,30 @@ public struct HeadingID: Sendable, Hashable {
 }
 
 public struct DocumentLink: Sendable, Equatable {
-    public var source: DocumentID
+    public var source: FileKey
+    /// How the link was written, kept so rename and move can rewrite it.
+    public var address: LinkAddress
     public var target: LinkTarget
     public var kind: LinkKind
     public var label: String?
-    public var span: SourceSpan?
+    /// The whole link.
+    public var span: SourceSpan
+    /// Only the destination bytes, which a rewrite replaces.
+    public var destinationSpan: SourceSpan
+}
+
+public enum LinkAddress: Sendable, Hashable {
+    case path(String, anchor: Anchor?)
+    case id(String)
+    case anchor(Anchor)
+    case url(String)
+}
+
+public enum Anchor: Sendable, Hashable {
+    case slug(String)
+    case headingTitle(String)
+    case customID(String)
+    case name(String)
 }
 
 public enum LinkKind: Sendable, Equatable {
@@ -635,12 +695,12 @@ public enum LinkKind: Sendable, Equatable {
 }
 
 public enum LinkTarget: Sendable, Equatable {
-    case document(DocumentID)
+    case document(DocumentRef)
     /// A heading with a stable ID; the document is where it currently lives.
-    case section(DocumentID, HeadingID)
+    case section(DocumentRef, HeadingID)
     /// A heading named by slug, title, or CUSTOM_ID, or an org block named by #+NAME.
-    case anchor(DocumentID, String)
-    case fragment(DocumentID, FragmentID)
+    case anchor(DocumentRef, Anchor)
+    case fragment(DocumentRef, FragmentID)
     case url(URL)
     case unresolved(raw: String, reason: UnresolvedReason)
 }
@@ -659,22 +719,31 @@ Links and transclusions share this one target type. It lives in `SquidIndex`, an
 
 ```swift
 public struct DocumentIndex: Sendable {
-    public var documentsByID: [DocumentID: DocumentSummary]
-    public var linksBySource: [DocumentID: [DocumentLink]]
-    public var linksByTarget: [DocumentID: [DocumentLink]]
-    public var unresolvedLinksBySource: [DocumentID: [DocumentLink]]
+    public var files: [FileKey: DocumentSummary]
+    /// Every file that claims an ID; more than one means `ambiguousID`.
+    public var filesByID: [DocumentID: [FileKey]]
+    public var linksBySource: [FileKey: [DocumentLink]]
+    public var linksByTarget: [FileKey: [DocumentLink]]
+    /// Every link, keyed by the name it uses: a root plus path, or a raw ID.
+    public var linksByAddress: [AddressKey: [DocumentLink]]
 }
 ```
 
-The index updates one document at a time. An update replaces that document's outgoing links and its path and ID entries, so it costs time proportional to that document's links, not to the workspace. A full rebuild runs the same update for every document.
+The index updates one document at a time. An update replaces that document's outgoing links, then re-resolves every link whose address key the update changed: the document's own path, and any document, heading, or fragment ID it gained or lost. `linksByAddress` finds those links directly, whether they were resolved or broken before. So an update costs time proportional to the document's own links plus the links that address what changed, not to the workspace. Adding a duplicate ID, for example, turns the resolved links to that ID into `ambiguousID`, and removing it restores them. A full rebuild runs the same update for every document.
 
-`linksByTarget` holds resolved links keyed by target document, so backlinks are a single lookup. Backlinks to a heading are the links that carry its `HeadingID`, plus `.anchor` links whose name currently matches it. Unresolved links have no target document, so they live in `unresolvedLinksBySource`, which is also the broken-link report. When a new document or ID appears, the index re-resolves the unresolved links that name its path or ID. It needs a lookup from those names to the links, so it doesn't scan every broken link.
+`linksByTarget` holds resolved links keyed by the target's file, so backlinks are a single lookup. Backlinks to a heading are the links that carry its `HeadingID`, plus `.anchor` links that currently match it. The broken-link report is every link whose target is `.unresolved`.
 
 ### Rename and move
 
-A rename or move changes a document's path, not its ID, so `id:` links keep working. For path links, Squid computes one edit transaction per affected document, rewriting each link to the new location. Moving a document to another directory also changes what its own relative links resolve against, so those links are part of the same set of edits. The host shows the edits and applies them only after the user confirms. If the user declines, the affected links become unresolved with reason `notFound`.
+A rename or move changes a document's path, not its ID, so `id:` links keep working. Squid is headless: it can't ask anyone, so it computes a move plan and the caller decides which edits to apply. The plan contains:
 
-General text and source files should participate in document identity and indexing through the same shared source-document model. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
+- rewrites of path links in other documents to the moved document's new location
+- rewrites of the moved document's own relative links, since it now resolves them against a different directory
+- for links a path can't express after the move, such as a move into another root: a conversion to an `id:` link, plus an ID insertion if the moved document or the linked heading or fragment has no ID yet
+
+Every edit is labeled with its reason. Edits that span documents, such as a conversion plus an ID insertion, form one atomic change (see Milestone 3). For each affected link, the plan also states what it would resolve to if its edit is not applied. A declined link is not marked specially. After the move, the index re-resolves it normally, so it may become unresolved or resolve to a different file with the same relative path. The plan makes that visible in advance.
+
+General text and source files participate in indexing through the same shared source-document model. Their identity is opt-in: a supported language can carry a `squid-id:` marker in a line comment, such as `// squid-id: 3f2a…` or `# squid-id: 3f2a…`, on the first line or after a shebang or encoding line. Squid knows the comment syntax of common languages, and the caller can add more. Squid never inserts this marker automatically; it adds one only when a caller asks to create an `id:` link to the file. Plain text, and languages without a known comment syntax, have no ID: they are indexed by `FileKey`, path links reach them, and moves are handled by path rewrites. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
 
 ## Referenceable Fragments and Transclusion
 
@@ -700,11 +769,11 @@ Everything in this section is planned. The current `SquidReferences` types are p
 
 ### What a fragment is
 
-A fragment is one whole block: a paragraph, a list, a list item, a code block, a table, or a block quote. Headings are not fragments; they have their own identity (see [Heading identity](#heading-identity)). Ranges smaller than a block, such as a single sentence, are not fragments. Their boundaries move with every edit, and keeping them stable needs the reconciliation policy described below for code.
+A fragment is one whole block: a paragraph, a list, a list item, a code block, a table, or a block quote. The first release supports paragraphs, lists, list items, and code blocks. Tables and block quotes become addressable once their parsers exist; today both fall back to raw blocks. Headings are not fragments; they have their own identity (see [Heading identity](#heading-identity)). Ranges smaller than a block, such as a single sentence, are not fragments. Their boundaries move with every edit, and keeping them stable needs the reconciliation policy described below for code.
 
 Fragments use the same ID namespace as documents and headings, so `id:` links and transclusions reach them the same way. The same rules apply as for headings:
 
-- IDs are assigned on demand, when someone creates a link or transclusion to the block through Squid
+- IDs are assigned on demand, when a caller asks Squid to create a link or transclusion to the block; across documents this is one atomic change, as for headings
 - the ID moves with the block, also into another document, and `id:` links follow it
 - a duplicate ID anywhere in the namespace resolves as `ambiguousID`
 
@@ -728,7 +797,8 @@ An org block can also carry a `#+NAME:` label. That label is a local anchor, rea
 
 Markdown uses the same `<!-- id: … -->` comment as headings:
 
-- inside a paragraph or list item's text, usually at the end of its last line; it belongs to the innermost paragraph or list item containing it, and moves with that block
+- inside a paragraph's text, usually at the end of its last line; it identifies that paragraph and moves with it
+- inside a list item's own text, usually at the end of its first line; it identifies the whole list item, including its sublists. Paragraphs inside list items are not addressable on their own
 - on its own line directly above a block, with no blank line between; this is the form for fenced and indented code, tables, block quotes, and whole lists, whose content can't hold the comment
 
 ````markdown
@@ -782,15 +852,17 @@ The style engine picks the default display mode for each target kind, through `.
 | omit the target heading's own line | `:only-contents` | `<!-- transclude only-contents -->` |
 | restrict to lines of the transcluded content | `:lines 3-5` | `<!-- transclude lines 3-5 -->` |
 
+Squid applies the options in a fixed order: take the target's content (for a heading, its subtree), drop the heading line if `only-contents` is set, keep the requested `lines` of what remains, expand nested transclusions, then apply the display mode. An excerpt's length counts grapheme clusters of the visible text after expansion.
+
 `:only-contents` and `:lines` keep their org-transclusion meaning. The display option carries a `squid-` prefix in org so it can't collide with a future org-transclusion option. Squid keeps other org-transclusion options in the syntax tree and ignores them.
 
 ### Transclusion behaviour
 
 Transclusions are always live. The file stores only the reference, and Squid renders the target's current content every time. Squid extracts the content from the target's authoritative source range, so code indentation and line layout survive, and styles it with the theme of the document that shows the transclusion. A transclusion whose target doesn't resolve renders as a broken reference with its unresolved reason. Squid keeps no copy of transcluded content, neither in the file nor in the index.
 
-A rendered transclusion is read-only. Editing transcluded text means navigating to the source, which is one action. This keeps every edit transaction inside one document. In the presentation model, transcluded content is generated content with no source mapping in the transcluding document (see Milestone 4).
+A rendered transclusion is read-only. Editing transcluded text means editing the source document directly; edits never pass through a transclusion. In the presentation model, transcluded content is generated content with no source mapping in the transcluding document (see Milestone 4).
 
-Transclusions inside transcluded content expand too, up to a fixed depth that the caller can configure. Past that depth, or when Squid detects a cycle (A transcludes B, which transcludes A), the inner transclusion renders as a plain link and gets a warning diagnostic.
+Transclusions inside transcluded content expand too, up to a fixed depth that the caller can configure. Past that depth, or when Squid detects a cycle (A transcludes B, which transcludes A), the inner transclusion renders as a plain link and gets a warning diagnostic. Cycle detection tracks the targets on the current expansion path: documents, headings, and fragments. Transcluding two different fragments of the same document is not a cycle.
 
 Transclusions count as references to their target. They appear in backlinks next to links, marked as transclusions.
 
@@ -936,7 +1008,7 @@ Status: done. Lists, emphasis, and inline code were added beyond this list.
 
 ### Phase 3: Normalization
 
-Status: done for every construct the parsers handle.
+Status: done for every construct the parsers handle. Source spans survive on blocks (headings, paragraphs, lists, list items, code blocks, raw blocks, thematic breaks) and on links, images, line breaks, and raw inlines. Text runs, emphasis, strong, underline, strikethrough, and inline code have no spans of their own; Milestone 4's origin map covers them.
 
 - convert org syntax tree to Squid semantic AST
 - convert Markdown syntax tree to Squid semantic AST
@@ -957,6 +1029,7 @@ Status: data types only (`StyleSelector`, `TextStyle`, `BlockStyle`, `StyleRule`
 Status: designed (see [Cross-Document Links](#cross-document-links)); only placeholder data types exist.
 
 - org property drawers (file and heading level), Markdown front matter, and Markdown heading ID comments, needed for stable IDs
+- org `#+NAME:` keywords, needed for named-block anchors
 - stable document IDs, with ID-insertion edits for documents that lack one
 - heading IDs in the shared namespace, assigned when Squid creates a link to the heading
 - workspace roots and path, `id:`, and anchor resolution
@@ -970,7 +1043,7 @@ Status: designed (see [Cross-Document Links](#cross-document-links)); only place
 
 Status: designed (see [Referenceable Fragments and Transclusion](#referenceable-fragments-and-transclusion)); only placeholder data types exist.
 
-- fragment IDs: org `#+ATTR_SQUID: :id`, Markdown `<!-- id: … -->`, stored as `id` on addressable blocks
+- fragment IDs: org `#+ATTR_SQUID: :id`, Markdown `<!-- id: … -->`, stored as `id` on paragraphs, lists, list items, and code blocks; tables and block quotes follow their parsers
 - `#+TRANSCLUDE:` and Markdown `<!-- transclude -->` parsing, with display and selection options
 - transclusion resolution, live rendering from source ranges, and broken-reference reporting
 - nested transclusion expansion with a depth limit and cycle detection
@@ -982,7 +1055,7 @@ Status: replaced by the editor track, Milestones 2 to 8 in [Shared Editor Implem
 
 ### Planned extension: General text and source code
 
-This engine extension can proceed independently of the editor track:
+This list outlines the extension's capabilities, not its order. The milestones set the order: shared source documents and position maps arrive with Milestone 2, and the LSP module with Milestone 6:
 
 1. Introduce shared source documents with exact text, identity, URI, and revision; add verbatim text and whole-file code projections.
 2. Add reusable source-position maps and revision-associated annotation models.
@@ -1046,7 +1119,7 @@ Use native Linux builds for initial validation. The [Swift Static Linux SDK](htt
 - `SquidIndex` / `SquidReferences`: consume current analysis for indexing, resolution, and reference updates. Proposed `SquidLSP` remains optional and supplies annotations through the same analysis boundary.
 - Frontends live in separate projects outside this repository. Each owns its event loop, platform resources, layout, and rendering.
 
-A document session owns authoritative text, history, and the current revision. Each attached view owns its caret/selection, viewport, folds, and presentation mode. Serialize document mutations through one session owner; send immutable `Sendable` snapshots to background analysis and frontends. Main-thread isolation is the frontend's concern; don't apply `@MainActor` to the engine.
+A document session owns authoritative text, history, and the current revision. Each attached view owns its logical selections, folds, and presentation mode; viewport geometry belongs to the frontend. Serialize document mutations through one session owner; send immutable `Sendable` snapshots to background analysis and frontends. Main-thread isolation is the frontend's concern; don't apply `@MainActor` to the engine.
 
 ### Process boundary and future network transport
 
@@ -1101,8 +1174,9 @@ The storage approach follows the indexed-chunk rationale in [VS Code's text-buff
 - Group undo using explicit command/typing/composition boundaries. Treat a committed input composition as one history action; canceling composition restores the pre-composition state. Native marked-text presentation stays in the graphical adapter.
 - Bound retained history through a configurable budget and release source chunks no longer referenced by live snapshots or history. Test history eviction without invalidating current text or snapshots.
 - Track selections as anchor/head positions with insertion affinity and transform them through edits. Maintain independent view states over one document. Collapsing deletions move affected anchors to the replacement boundary; generated transclusions are read-only and navigate to their source.
+- Support atomic change sets across documents: each transaction is checked against its own document's revision, the set applies all-or-nothing, and undo reverts it as one action in every affected document. Link creation and move plans need this when they insert an ID into a second document.
 
-Acceptance: command replay produces identical source and history regardless of input adapter; undo/redo restores exact text; selection transforms work across insertions and deletions; two views retain independent carets and viewport state.
+Acceptance: command replay produces identical source and history regardless of input adapter; undo/redo restores exact text; selection transforms work across insertions and deletions; two views retain independent logical selections across the same edits; an atomic change set across two documents applies and undoes as one, and a stale revision in either rejects both. Viewport state belongs to frontends and is not tested here.
 
 ### Milestone 4: Synchronization and mapped presentation
 
@@ -1129,7 +1203,7 @@ Acceptance: Unicode coordinates, delayed replies, server crashes, and unsupporte
 ### Milestone 7: Indexing, references, and host integration
 
 - Connect the index and transclusion services from Phases 5 and 6 to live editing sessions and current analysis; keep code-symbol relationships separate from org/Markdown document links. Update derived indexes after edits and document identity changes.
-- Deliver ID-insertion and rename/move link edits as transactions through the host. The host applies ID insertions without prompting and applies link rewrites only after the user confirms (see [Cross-Document Links](#cross-document-links)).
+- Return ID-insertion edits and rename/move plans to the caller as transactions and atomic change sets. The caller applies ID insertions as routine maintenance and chooses which move-plan edits to apply; Squid never asks a user anything (see [Cross-Document Links](#cross-document-links)).
 - Support source-based text/code excerpts with exact layout. Persistent symbol references require explicit fragment identity and reconciliation; changed or missing targets remain unresolved rather than silently moving to another symbol.
 - Define host contracts for load/save, savepoint/dirty state, and external source replacement. The backend host owns workspace file access, encoding policy, atomic file writes, and filesystem watchers; frontends own file dialogs and clipboard. File dialogs address the backend workspace when processes run on different machines. External replacement invalidates revisions and analysis through the shared session.
 
@@ -1153,16 +1227,16 @@ Design details still to specify:
 
 - **GitHub anchors and ID comments.** The doc assumes GitHub ignores a heading's `<!-- id: … -->` comment when it builds the anchor. Nobody has verified this yet.
 - **Slug algorithm.** "GitHub-style" is not specified precisely, for example how Unicode, punctuation, and emoji are handled. Implementation needs a written rule and test cases.
-- **Re-resolving broken links.** When a document or ID appears, the index must find the unresolved links that name it without scanning all of them. The lookup structure is not designed.
-- **ID insertion into open documents.** The host applies ID-insertion edits without prompting. Nothing says what happens when the target document is open with unsaved edits; the edit should probably go through that document's session.
 - **Markdown `id:` links outside Squid.** GitHub and other renderers show `[x](id:…)` as a link that goes nowhere. This is an accepted trade-off, but the doc doesn't recommend path links for files that are mostly read elsewhere.
 
 Known limitations, accepted for now:
 
 - **org list items** can't be referenced on their own, because org doesn't allow affiliated keywords on items.
 - **Sub-block ranges and code symbols** have no durable identity. They need the reconciliation policy described in [Code and verbatim text](#code-and-verbatim-text).
+- **Tables and block quotes** can't be fragments until their parsers exist.
+- **Plain text, and code in languages without a known comment syntax,** have no stable ID; only path links reach them.
 - **Typography can't be verified inside Squid.** Squid has no frontend, so its precise-typography goal covers only the resolved style values. Whether they produce the intended layout shows only in the first editor built on Squid, outside this repository.
-- **Code lags the design.** `LinkTarget.path`, `ReferenceTarget`, `QuotedReference`, `QuoteDisplayMode`, and `EditorModel.quotedReferences` still exist in `Sources/` under their old shape and names.
+- **Code lags the design.** `LinkTarget.path`, `ReferenceTarget`, `QuotedReference`, `QuoteDisplayMode`, `EditorModel.quotedReferences`, the `DocumentID`-keyed `DocumentIndex`, and the all-required `TextStyle` still exist in `Sources/` under their old shape and names.
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
 
