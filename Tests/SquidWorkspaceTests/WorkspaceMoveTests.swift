@@ -25,9 +25,11 @@ struct WorkspaceMoveTests {
         Self.spaced: "---\nid: spaced-id\n---\n"
     ]
 
+    /// Files are added in sorted order, so generated IDs are `new-1`, `new-2`, … in a fixed order.
     private func workspace(_ sources: [FileKey: String] = Self.sources) throws -> Workspace {
-        var workspace = Workspace(makeID: { return "new-id" })
-        for (file, source) in sources {
+        let counter = Counter()
+        var workspace = Workspace(makeID: { return "new-\(counter.next())" })
+        for (file, source) in sources.sorted(by: { $0.key < $1.key }) {
             try workspace.update(file: file, source: source)
         }
         return workspace
@@ -130,16 +132,18 @@ struct WorkspaceMoveTests {
         #expect(summary["dir/b.md ../a.md"]?.0 == .convertToID)
         #expect(summary["dir/b.md ../a.md"]?.1 == ["id:a-id"])
         #expect(summary["dir/c.org ../a.md"]?.1 == ["id:a-id"])
-        #expect(summary["dir/b.md ../a.md#a"]?.0 == .anchorCannotFollow)
-        #expect(summary["dir/c.org file:../a.md::*A"]?.0 == .anchorCannotFollow)
+        // Both anchors match heading A, which gets one new ID however many links need it.
+        #expect(summary["dir/b.md ../a.md#a"]?.1 == ["id:new-2"])
+        #expect(summary["dir/c.org file:../a.md::*A"]?.1 == ["id:new-2"])
         #expect(summary["a.md dir/c.org"]?.1 == ["id:c-id"])
-        #expect(summary["a.md dir/b.md"]?.1 == ["id:new-id"])
+        #expect(summary["a.md dir/b.md"]?.1 == ["id:new-1"])
         #expect(summary["a.md a.md#a"] == nil)
-        #expect(plan.idInsertions.map(\.file) == [Self.b])
+        #expect(plan.idInsertions.map(\.file) == [Self.b, moved])
+        #expect(plan.idInsertions.map(\.edit.replacement) == ["---\nid: new-1\n---\n", " <!-- id: new-2 -->"])
 
-        // Converted links from b and c, c's own id: link, and the moved file's self-link.
+        // Every incoming link now uses an ID, plus c's own id: link and the moved self-link.
         let after = try self.applying(plan, to: Self.sources)
-        #expect(after.index.backlinks(to: moved).count == 4)
+        #expect(after.index.backlinks(to: moved).count == 6)
         #expect(after.index.links(from: moved).compactMap(\.target.file) == [Self.b, moved, Self.c, Self.c])
     }
 
@@ -162,6 +166,15 @@ struct WorkspaceMoveTests {
         let plan = try self.workspace(sources).planMove(from: Self.key("hub.md"), to: Self.key("hub.md", root: "other"))
         #expect(plan.updates.map(\.reason) == [.convertToID, .convertToID, .convertToID])
         #expect(plan.idInsertions.map(\.file) == [Self.key("x.md"), Self.key("y.md")])
+    }
+
+    @Test
+    func anchorsThatMatchNothingCantFollowAcrossRoots() throws {
+        let sources: [FileKey: String] = [Self.key("target.md"): "# T\n", Self.key("reader.md"): "[x](target.md#nope)\n"]
+        // A broken anchor isn't a backlink, so only the moved file's own link reaches the plan.
+        let plan = try self.workspace(sources).planMove(from: Self.key("reader.md"), to: Self.key("reader.md", root: "other"))
+        #expect(plan.updates.map(\.reason) == [.anchorCannotFollow])
+        #expect(plan.updates.first?.edits.isEmpty == true)
     }
 
     @Test

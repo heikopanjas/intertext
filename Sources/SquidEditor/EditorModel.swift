@@ -8,17 +8,17 @@ public struct EditorModel: Sendable, Equatable {
     public var document: Document
     public var styleRules: [StyleRule]
     public var documentIndex: DocumentIndex
-    public var quotedReferences: [QuotedReference]
+    public var transclusions: [Transclusion]
 
     public init(
         document: Document = Document(),
         styleRules: [StyleRule] = [],
         documentIndex: DocumentIndex = DocumentIndex(),
-        quotedReferences: [QuotedReference] = []
+        transclusions: [Transclusion] = []
     ) {
         self.document = document
         self.styleRules = styleRules
         self.documentIndex = documentIndex
-        self.quotedReferences = quotedReferences
+        self.transclusions = transclusions
     }
 }

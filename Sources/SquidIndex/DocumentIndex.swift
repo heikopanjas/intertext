@@ -61,12 +61,8 @@ public struct DocumentIndex: Sendable, Equatable {
         var diagnostics: [Diagnostic] = []
         for (id, claim) in self.claims(of: file) {
             if let count = self.idClaims[id]?.count, count > 1 {
-                var span: SourceSpan?
-                if case .heading(_, _, let headingSpan) = claim {
-                    span = headingSpan
-                }
-                let message = "duplicate ID '\(id)': \(count) documents or headings claim it, so id: links to it are ambiguous"
-                diagnostics.append(Diagnostic(severity: .warning, message: message, span: span))
+                let message = "duplicate ID '\(id)': \(count) documents, headings, or blocks claim it, so id: links to it are ambiguous"
+                diagnostics.append(Diagnostic(severity: .warning, message: message, span: claim.span))
             }
         }
         return diagnostics
@@ -87,6 +83,9 @@ public struct DocumentIndex: Sendable, Equatable {
         }
         for (ordinal, id) in entry.headingIDs.enumerated() {
             claims.append((id, .heading(file, ordinal: ordinal, span: entry.headingIDSpans[ordinal])))
+        }
+        for (ordinal, id) in entry.fragmentIDs.enumerated() {
+            claims.append((id, .fragment(file, ordinal: ordinal, span: entry.fragmentIDSpans[ordinal])))
         }
         return claims
     }

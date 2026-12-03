@@ -1,3 +1,5 @@
+import SquidCore
+
 /// A selector that identifies which document elements a style rule applies to.
 public enum StyleSelector: Sendable, Hashable {
     case document
@@ -13,4 +15,6 @@ public enum StyleSelector: Sendable, Hashable {
     case list(depth: Int)
     case orgTodoKeyword(String)
     case orgPropertyDrawer
+    /// The frame around transcluded content, by what the transclusion targets.
+    case transclusion(TransclusionTargetKind)
 }

@@ -43,7 +43,7 @@ struct OrgBlockParser {
                 continue
             }
             if Self.parseKeyword(line) != nil {
-                nodes.append(contentsOf: Self.parseKeywordRun(&reader, configuration: self.configuration).map(OrgNode.keyword))
+                nodes.append(contentsOf: Self.parseKeywordRun(&reader, configuration: self.configuration))
                 continue
             }
             if Self.isOutOfScopeBlockStarter(line) == true {

@@ -1,4 +1,4 @@
-/// Citation rendering information for quoted inclusions.
+/// Citation rendering information for transclusions.
 public struct CitationStyle: Sendable, Equatable {
     public var label: String?
 

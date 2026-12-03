@@ -49,6 +49,8 @@ extension DocumentIndex {
                 return (.document(self.reference(to: file)), nil)
             case .heading(let file, _, let span):
                 return (.section(self.reference(to: file), HeadingID(rawValue: id)), span)
+            case .fragment(let file, _, let span):
+                return (.fragment(self.reference(to: file), FragmentID(rawValue: id)), span)
         }
     }
 

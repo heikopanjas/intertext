@@ -7,6 +7,9 @@ public struct CodeBlock: Sendable, Equatable {
     public var text: String
     /// org's `#+NAME:` label, a local anchor for `::name` links. `nil` when absent.
     public var name: String?
+    /// The block's stable fragment ID (org `#+ATTR_SQUID: :id`, Markdown `<!-- id: … -->`).
+    /// `nil` when absent or unusable.
+    public var id: String?
     public var span: SourceSpan?
 
     public init(
@@ -14,12 +17,14 @@ public struct CodeBlock: Sendable, Equatable {
         info: String? = nil,
         text: String,
         name: String? = nil,
+        id: String? = nil,
         span: SourceSpan? = nil
     ) {
         self.language = language
         self.info = info
         self.text = text
         self.name = name
+        self.id = id
         self.span = span
     }
 }

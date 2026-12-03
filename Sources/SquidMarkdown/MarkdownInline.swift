@@ -6,6 +6,8 @@ public enum MarkdownInline: Sendable, Equatable {
     case link(MarkdownLink)
     case emphasis(MarkdownEmphasis)
     case codeSpan(MarkdownCodeSpan)
+    case idComment(MarkdownIDComment)
+    case transclusionMarker(MarkdownTransclusionMarker)
 }
 
 extension MarkdownInline {
@@ -18,6 +20,10 @@ extension MarkdownInline {
             case .emphasis(let node):
                 return node.span
             case .codeSpan(let node):
+                return node.span
+            case .idComment(let node):
+                return node.span
+            case .transclusionMarker(let node):
                 return node.span
         }
     }

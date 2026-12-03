@@ -67,9 +67,12 @@ extension Normalizer {
                 return (block, diagnostics)
 
             case .keyword:
-                // Document keywords become metadata (see `orgDocumentHeader`); affiliated
-                // keywords describe the next element and are attached in a later phase.
+                // Document keywords become metadata (see `orgDocumentHeader`); attached
+                // affiliated keywords annotate the next block in `normalize(org:)`.
                 return nil
+
+            case .transclusion(let transclusion):
+                return self.orgTransclusion(transclusion)
 
             case .propertyDrawer:
                 return nil
@@ -106,29 +109,56 @@ extension Normalizer {
         return (identity.id, Metadata(fields: fields), identity.diagnostics)
     }
 
-    /// `block` with `name` as its `#+NAME:` label, for the blocks that can carry one.
-    func named(_ block: Block, _ name: String?) -> Block {
+    /// An empty `label` means the source had no description: no `[.text(target)]` is
+    /// synthesized, since falling back to the destination is a presentation decision.
+    func normalizedOrgLink(_ link: OrgLink) -> Link {
+        return Link(
+            destination: self.resolveURL(link.target),
+            rawDestination: link.target,
+            label: self.normalizeOrgInlines(link.label),
+            address: self.orgLinkAddress(link.target),
+            span: link.span,
+            destinationSpan: link.targetSpan
+        )
+    }
+
+    /// `block` with its `#+NAME:` label and fragment ID, for the blocks that can carry them.
+    func annotated(_ block: Block, name: String?, id: String?) -> Block {
         switch block {
             case .paragraph(var paragraph):
                 paragraph.name = name
+                paragraph.id = id
                 return .paragraph(paragraph)
             case .list(var list):
                 list.name = name
+                list.id = id
                 return .list(list)
             case .codeBlock(var codeBlock):
                 codeBlock.name = name
+                codeBlock.id = id
                 return .codeBlock(codeBlock)
             default:
                 return block
         }
     }
 
-    /// The `#+NAME:` value among keywords attached to the next element.
-    static func attachedName(_ node: OrgNode) -> String? {
-        guard case .keyword(let keyword) = node, keyword.isAttachedToNextElement == true, keyword.key.uppercased() == "NAME" else {
+    /// The keyword `node` is, when it is attached to the next element.
+    static func attachedKeyword(_ node: OrgNode) -> OrgKeyword? {
+        guard case .keyword(let keyword) = node, keyword.isAttachedToNextElement == true else {
             return nil
         }
-        return keyword.value
+        return keyword
+    }
+
+    /// The `:id` value of an `#+ATTR_SQUID:` keyword, as an ID candidate; `nil` when it has no
+    /// `:id` key. A missing value makes the candidate unusable.
+    static func squidIDCandidate(_ keyword: OrgKeyword) -> (value: String?, span: SourceSpan?)? {
+        let tokens = keyword.value.split(separator: " ")
+        guard let key = tokens.firstIndex(of: ":id") else {
+            return nil
+        }
+        let value = tokens.dropFirst(key + 1).first.flatMap { $0.hasPrefix(":") == true ? nil : String($0) }
+        return (value, keyword.valueSpan)
     }
 
     private static func isIDProperty(_ property: OrgProperty) -> Bool {
@@ -150,18 +180,7 @@ extension Normalizer {
                 return .text(self.normalizeLineEndings(text.text))
 
             case .link(let link):
-                // An empty `label` means the source had no description — do not
-                // synthesize `[.text(target)]`; falling back to the destination
-                // is a presentation decision for the style layer, not the parser.
-                return .link(
-                    Link(
-                        destination: self.resolveURL(link.target),
-                        rawDestination: link.target,
-                        label: self.normalizeOrgInlines(link.label),
-                        address: self.orgLinkAddress(link.target),
-                        span: link.span,
-                        destinationSpan: link.targetSpan
-                    ))
+                return .link(self.normalizedOrgLink(link))
 
             case .emphasis(let emphasis):
                 let children = self.normalizeOrgInlines(emphasis.children)

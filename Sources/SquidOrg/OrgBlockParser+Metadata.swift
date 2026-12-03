@@ -29,11 +29,14 @@ extension OrgBlockParser {
 
     /// Consumes consecutive keyword lines. The trailing affiliated keywords of the run are
     /// marked attached when the next line starts a paragraph, list, or source block; org
-    /// requires them to sit directly above their element.
-    static func parseKeywordRun(_ reader: inout LineReader, configuration: OrgParserConfiguration) -> [OrgKeyword] {
+    /// requires them to sit directly above their element. `#+TRANSCLUDE:` lines become
+    /// transclusion nodes.
+    static func parseKeywordRun(_ reader: inout LineReader, configuration: OrgParserConfiguration) -> [OrgNode] {
         var keywords: [OrgKeyword] = []
+        var lines: [SourceLine] = []
         while let line = reader.peek(), let keyword = Self.parseKeyword(line) {
             keywords.append(keyword)
+            lines.append(line)
             reader.advance()
         }
         if let next = reader.peek() {
@@ -45,7 +48,28 @@ extension OrgBlockParser {
                 }
             }
         }
-        return keywords
+        return zip(keywords, lines).map { keyword, line in
+            if keyword.key.uppercased() == "TRANSCLUDE" {
+                return .transclusion(Self.transclusion(keyword, line: line))
+            }
+            return .keyword(keyword)
+        }
+    }
+
+    /// The link must start the value; the rest of the value becomes the options.
+    private static func transclusion(_ keyword: OrgKeyword, line: SourceLine) -> OrgTransclusion {
+        var scanner = SourceScanner(line.text, startingAt: line.span.start)
+        guard let valueSpan = keyword.valueSpan,
+            case .link(let link)? = OrgInlineParser.parse(Substring(keyword.value), startingAt: valueSpan.start).first,
+            link.span.start == valueSpan.start
+        else {
+            return OrgTransclusion(link: nil, options: "", optionsSpan: nil, text: String(line.text), span: line.span, fullSpan: line.fullSpan)
+        }
+        while scanner.location.utf8Offset < link.span.end.utf8Offset {
+            scanner.advance()
+        }
+        let options = scanner.scanTrimmedRest()
+        return OrgTransclusion(link: link, options: String(options.text), optionsSpan: options.span, text: String(line.text), span: line.span, fullSpan: line.fullSpan)
     }
 
     private static func startsAttachableElement(_ line: SourceLine, configuration: OrgParserConfiguration) -> Bool {

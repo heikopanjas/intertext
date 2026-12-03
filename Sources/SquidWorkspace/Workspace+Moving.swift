@@ -8,7 +8,8 @@ extension Workspace {
     /// The plan covers path links in other files that resolve to `old`, then path links in the
     /// moved file whose spelling would name a different file from `new`. `id:` links follow the
     /// move by themselves. Within a root, a path is rewritten; across roots it becomes an `id:`
-    /// link when the target has a usable ID and the link has no anchor.
+    /// link to the document, or, when the link has an anchor, to the heading or block the
+    /// anchor matches, assigning it an ID if it has none.
     /// - Parameters:
     ///   - old: The file's current key.
     ///   - new: The key it moves to.
@@ -22,7 +23,8 @@ extension Workspace {
         after.update(file: new, document: moved.document)
 
         var updates: [LinkUpdate] = []
-        var insertions: [FileKey: SourceEdit] = [:]
+        var insertions: [FileEdit] = []
+        var generated: [TargetElement: (id: String, insertion: FileEdit?)] = [:]
         for link in self.index.backlinks(to: old) where link.source != old {
             guard case .path(_, let anchor) = link.address else {
                 continue
@@ -34,7 +36,9 @@ extension Workspace {
                 updates.append(LinkUpdate(link: link, reason: .rewritePath, edits: [edit], targetIfSkipped: skipped))
             }
             else {
-                updates.append(Self.idConversion(link, anchor: anchor, editing: link.source, target: moved, targetKey: new, skipped: skipped, insertions: &insertions))
+                let update = self.idConversion(
+                    link, anchor: anchor, editing: link.source, target: old, targetKey: new, skipped: skipped, generated: &generated, insertions: &insertions)
+                updates.append(update)
             }
         }
 
@@ -52,34 +56,46 @@ extension Workspace {
                 updates.append(LinkUpdate(link: link, reason: .rewritePath, edits: [edit], targetIfSkipped: skipped))
             }
             else {
-                updates.append(
-                    Self.idConversion(link, anchor: anchor, editing: new, target: self.files[destination], targetKey: destination, skipped: skipped, insertions: &insertions))
+                let update = self.idConversion(
+                    link, anchor: anchor, editing: new, target: destination, targetKey: destination, skipped: skipped, generated: &generated, insertions: &insertions)
+                updates.append(update)
             }
         }
 
-        let idInsertions = insertions.sorted { $0.key < $1.key }.map { FileEdit(file: $0.key, edit: $0.value) }
+        let idInsertions = insertions.sorted { ($0.file, $0.edit.range.start.utf8Offset) < ($1.file, $1.edit.range.start.utf8Offset) }
         return MovePlan(from: old, to: new, updates: updates, idInsertions: idInsertions)
     }
 
-    private static func idConversion(
+    /// Converts `link` to an `id:` link: to the document `target`, or, with an anchor, to the
+    /// heading or block the anchor matched. Insertions are expressed against `targetKey`, the
+    /// target's key after the move.
+    private func idConversion(
         _ link: DocumentLink,
         anchor: Anchor?,
         editing file: FileKey,
-        target: WorkspaceFile?,
+        target: FileKey,
         targetKey: FileKey,
         skipped: LinkTarget,
-        insertions: inout [FileKey: SourceEdit]
+        generated: inout [TargetElement: (id: String, insertion: FileEdit?)],
+        insertions: inout [FileEdit]
     ) -> LinkUpdate {
-        guard anchor == nil else {
-            return LinkUpdate(link: link, reason: .anchorCannotFollow, edits: [], targetIfSkipped: skipped)
+        var destination = LinkDestination.document(target)
+        if anchor != nil {
+            guard let span = link.targetSpan else {
+                return LinkUpdate(link: link, reason: .anchorCannotFollow, edits: [], targetIfSkipped: skipped)
+            }
+            destination = .element(target, span: span)
         }
-        guard let target, let id = target.document.id else {
+        guard let identity = self.targetID(for: destination, generated: &generated) else {
             return LinkUpdate(link: link, reason: .noUsableID, edits: [], targetIfSkipped: skipped)
         }
-        if let insertion = target.idInsertion {
-            insertions[targetKey] = insertion
+        if let insertion = identity.insertion {
+            let rekeyed = FileEdit(file: targetKey, edit: insertion.edit)
+            if insertions.contains(rekeyed) == false {
+                insertions.append(rekeyed)
+            }
         }
-        let edit = FileEdit(file: file, edit: SourceEdit(range: link.destinationSpan, replacement: "id:\(id)"))
+        let edit = FileEdit(file: file, edit: SourceEdit(range: link.destinationSpan, replacement: "id:\(identity.id)"))
         return LinkUpdate(link: link, reason: .convertToID, edits: [edit], targetIfSkipped: skipped)
     }
 

@@ -4,6 +4,47 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.9.0, 17:55 CET, serialized coverage runs)
+
+- `Scripts/coverage.sh` now runs `swift test --no-parallel`
+- rationale: with parallel swift testing threads, llvm's non-atomic coverage counters
+  occasionally lost an increment, and regions whose count is derived by subtraction read
+  as zero, so the 100% gate failed at random on unchanged code; four serialized runs in a
+  row were stable, while passing `-instrprof-atomic-counter-update-all` through `swiftc`
+  didn't fix it
+- version remains 0.9.0: tooling only
+
+### 2026-12-03 (v0.9.0, 17:40 CET, phase d fragments and transclusion)
+
+- implemented phase d of `Docs/implementation_plan.md`: fragment ids, transclusion
+  parsing, styling, indexing, expansion, and link creation
+- fragment ids: `id` on paragraphs, lists, list items, and code blocks; org reads
+  `#+ATTR_SQUID: :id` above the element; markdown reads `<!-- id: … -->` inside a paragraph,
+  inside a list item's own text (for the whole item), or on an id line above a block, and
+  warns when an id line attaches to nothing
+- the markdown inline parser recognizes only squid's id and transclude comments; other
+  html comments stay text
+- transclusion: org `#+TRANSCLUDE:` is its own syntax node; a markdown paragraph of one link
+  plus `<!-- transclude … -->` becomes `Block.transclusion`; both formats share one option
+  parser and warn on unsupported options; org-transclusion's other options are skipped
+- breaking: `QuotedReference` is now `Transclusion`, `EditorModel.quotedReferences` is
+  `transclusions`, and `TransclusionDisplayMode` and `TransclusionSelection` moved to
+  `SquidCore`
+- style: `.transclusion(kind)` selector and `BlockStyle.transclusionDisplay` (default
+  `.full`); `Theme.resolve` takes the target kind from the caller, by default the kind the
+  link syntax spells
+- index: fragment ids join the shared namespace; transclusions are indexed with
+  `kind: .transclusion`
+- workspace: `expand` re-parses the selected source slice in the target's format, with
+  status, nested expansions, cycle and depth handling, and grapheme-counted excerpts;
+  `createLink` inserts heading and block ids as needed; `LinkDestination.listItem` exists
+  because a one-item list shares its item's span; anchored links now follow moves across
+  roots by converting to the matched element's id
+- parsers gained non-throwing `syntaxTree(_:)` so expansion has no unreachable error path
+- rationale: completes the engine track's reference features before the editor track
+- version bump: 0.8.0 to 0.9.0 (minor - new api and breaking renames, allowed in a minor
+  release before 1.0)
+
 ### 2026-12-03 (v0.8.0, 15:20 CET, phase c index and link resolution)
 
 - implemented phase c of `Docs/implementation_plan.md`: an incrementally updated index that

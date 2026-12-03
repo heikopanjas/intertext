@@ -30,14 +30,17 @@ public struct Theme: Sendable, Equatable {
     }
 
     /// Resolves complete styles for every block and inline of `document`.
-    /// - Parameter document: The document to style; it is not modified.
+    /// - Parameters:
+    ///   - document: The document to style; it is not modified.
+    ///   - targetKind: What each transclusion targets, which selects its `.transclusion` rule;
+    ///     by default the kind its link syntax implies.
     /// - Returns: A styled tree that mirrors `document` node for node.
-    public func resolve(_ document: Document) -> StyledDocument {
+    public func resolve(_ document: Document, targetKind: (TransclusionBlock) -> TransclusionTargetKind = TransclusionTargetKind.spelled(by:)) -> StyledDocument {
         let styles = self.resolvedStyles(for: .document, inherited: TextStyle.builtInDefault)
         return StyledDocument(
             textStyle: styles.text,
             blockStyle: styles.block,
-            blocks: self.styledBlocks(document.blocks, inherited: styles.text, listDepth: 0)
+            blocks: self.styledBlocks(document.blocks, inherited: styles.text, listDepth: 0, targetKind: targetKind)
         )
     }
 
@@ -52,11 +55,11 @@ public struct Theme: Sendable, Equatable {
         return self.rulesBySelector[selector]?.textStyle.applied(to: inherited) ?? inherited
     }
 
-    private func styledBlocks(_ blocks: [Block], inherited: TextStyle, listDepth: Int) -> [StyledBlock] {
-        return blocks.map { self.styledBlock($0, inherited: inherited, listDepth: listDepth) }
+    private func styledBlocks(_ blocks: [Block], inherited: TextStyle, listDepth: Int, targetKind: (TransclusionBlock) -> TransclusionTargetKind) -> [StyledBlock] {
+        return blocks.map { self.styledBlock($0, inherited: inherited, listDepth: listDepth, targetKind: targetKind) }
     }
 
-    private func styledBlock(_ block: Block, inherited: TextStyle, listDepth: Int) -> StyledBlock {
+    private func styledBlock(_ block: Block, inherited: TextStyle, listDepth: Int, targetKind: (TransclusionBlock) -> TransclusionTargetKind) -> StyledBlock {
         switch block {
             case .heading(let heading):
                 let styles = self.resolvedStyles(for: .heading(level: heading.level), inherited: inherited)
@@ -70,7 +73,8 @@ public struct Theme: Sendable, Equatable {
                 // List items have no selector of their own: they inherit the list's text style
                 // and, like every block, start from default block properties.
                 let items = list.items.map { item in
-                    return StyledBlock(textStyle: styles.text, blockStyle: BlockStyle(), children: self.styledBlocks(item.blocks, inherited: styles.text, listDepth: depth))
+                    return StyledBlock(
+                        textStyle: styles.text, blockStyle: BlockStyle(), children: self.styledBlocks(item.blocks, inherited: styles.text, listDepth: depth, targetKind: targetKind))
                 }
                 return StyledBlock(textStyle: styles.text, blockStyle: styles.block, children: items)
             case .codeBlock:
@@ -78,11 +82,21 @@ public struct Theme: Sendable, Equatable {
                 return StyledBlock(textStyle: styles.text, blockStyle: styles.block)
             case .quote(let blocks):
                 let styles = self.resolvedStyles(for: .quote, inherited: inherited)
-                return StyledBlock(textStyle: styles.text, blockStyle: styles.block, children: self.styledBlocks(blocks, inherited: styles.text, listDepth: listDepth))
+                return StyledBlock(
+                    textStyle: styles.text, blockStyle: styles.block, children: self.styledBlocks(blocks, inherited: styles.text, listDepth: listDepth, targetKind: targetKind))
             case .table:
                 return StyledBlock(textStyle: inherited, blockStyle: BlockStyle())
             case .thematicBreak:
                 return StyledBlock(textStyle: inherited, blockStyle: BlockStyle())
+            case .transclusion(let transclusion):
+                // The frame's inlines mirror the link label; the transcluded content is styled
+                // separately, with the showing document's normal rules.
+                let styles = self.resolvedStyles(for: .transclusion(targetKind(transclusion)), inherited: inherited)
+                var blockStyle = styles.block
+                if let displayMode = transclusion.displayMode {
+                    blockStyle.transclusionDisplay = displayMode
+                }
+                return StyledBlock(textStyle: styles.text, blockStyle: blockStyle, inlines: self.styledInlines(transclusion.link.label, inherited: styles.text))
             case .raw:
                 return StyledBlock(textStyle: inherited, blockStyle: BlockStyle())
         }

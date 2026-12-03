@@ -9,8 +9,9 @@ public struct MovePlan: Sendable, Equatable {
     public var to: FileKey
     /// The affected links, sorted by the source file and position each was indexed at.
     public var updates: [LinkUpdate]
-    /// ID insertions that `convertToID` updates rely on, one per file, sorted by file. Apply
-    /// the one for a conversion's target before or together with the conversion.
+    /// ID insertions that `convertToID` updates rely on, one per document, heading, or block,
+    /// sorted by file and position. Apply the one for a conversion's target before or together
+    /// with the conversion.
     public var idInsertions: [FileEdit]
 
     public init(from: FileKey, to: FileKey, updates: [LinkUpdate] = [], idInsertions: [FileEdit] = []) {

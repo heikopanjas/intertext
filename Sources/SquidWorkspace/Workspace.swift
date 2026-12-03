@@ -13,7 +13,7 @@ import SquidOrg
 public struct Workspace: Sendable {
     public private(set) var index = DocumentIndex()
     public private(set) var files: [FileKey: WorkspaceFile] = [:]
-    private let makeID: @Sendable () -> String
+    let makeID: @Sendable () -> String
 
     /// - Parameter makeID: Generates new document IDs; UUIDs by default.
     public init(makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }) {
@@ -83,16 +83,16 @@ public struct Workspace: Sendable {
 
     private static func parse(_ source: String, as file: FileKey) throws -> ParsedSyntaxTree {
         if Self.isOrg(file) == true {
-            return .org(try OrgParser().parse(source))
+            return .org(OrgParser().syntaxTree(source))
         }
         let path = file.path.lowercased()
         guard path.hasSuffix(".md") == true || path.hasSuffix(".markdown") == true else {
             throw WorkspaceError.unsupportedFormat(file)
         }
-        return .markdown(try MarkdownParser().parse(source))
+        return .markdown(MarkdownParser().syntaxTree(source))
     }
 
-    private static func normalize(_ tree: ParsedSyntaxTree) -> NormalizationResult {
+    static func normalize(_ tree: ParsedSyntaxTree) -> NormalizationResult {
         switch tree {
             case .org(let orgTree):
                 return Normalizer().normalize(org: orgTree)

@@ -151,26 +151,28 @@ Implements design Phase 6: [Referenceable Fragments and Transclusion](squid_soft
 
 Tasks, fragments:
 
-- [ ] add `id: String?` to `Paragraph`, `ListBlock`, `ListItem`, and `CodeBlock`
-- [ ] org: `#+ATTR_SQUID: :id` on paragraphs, lists, and source blocks (parsed in B) becomes the block's `id`
-- [ ] Markdown: a comment inside paragraph text identifies the paragraph; inside a list item's own text, the whole item; on its own line directly above a block, that block. `Normalizer` removes it from content
-- [ ] index fragment IDs in the shared namespace; resolve `id:` links to fragments and `#+NAME:` anchors to blocks
+- [x] add `id: String?` to `Paragraph`, `ListBlock`, `ListItem`, and `CodeBlock`
+- [x] org: `#+ATTR_SQUID: :id` on paragraphs, lists, and source blocks (parsed in B) becomes the block's `id`
+- [x] Markdown: a comment inside paragraph text identifies the paragraph; inside a list item's own text, the whole item; on its own line directly above a block, that block. `Normalizer` removes it from content
+- [x] index fragment IDs in the shared namespace; resolve `id:` links to fragments and `#+NAME:` anchors to blocks
 
 Tasks, transclusion:
 
-- [ ] rename `QuotedReference` to `Transclusion`, `QuoteDisplayMode` to `TransclusionDisplayMode`, and `EditorModel.quotedReferences` to `transclusions`; add `TransclusionSelection`
-- [ ] add a core-level `Block.transclusion` case holding the raw address and options, so `SquidCore` doesn't depend on `SquidReferences`
-- [ ] parse org `#+TRANSCLUDE:` (with `:only-contents`, `:lines`, `:squid-display`; other options kept raw) and the Markdown link plus `<!-- transclude … -->` paragraph
-- [ ] add `.transclusion(kind)` to `StyleSelector` and `transclusionDisplay` to `BlockStyle`, integrated with A's resolver (default `.full`)
-- [ ] the expander takes a document provider from the caller and applies the fixed order: content, only-contents, lines, nested expansion, display mode. Excerpts count grapheme clusters. It enforces a configurable depth limit and detects cycles by target identity on the expansion path
-- [ ] index transclusions as `LinkKind.transclusion`, so they appear in backlinks
-- [ ] link-creation API: inserting a link or transclusion to a heading or fragment without an ID returns a `SourceEditGroup` (ID insertion plus link)
+- [x] rename `QuotedReference` to `Transclusion`, `QuoteDisplayMode` to `TransclusionDisplayMode`, and `EditorModel.quotedReferences` to `transclusions`; add `TransclusionSelection`
+- [x] add a core-level `Block.transclusion(TransclusionBlock)` case holding the link and options, so `SquidCore` doesn't depend on `SquidReferences`; `TransclusionDisplayMode` and `TransclusionSelection` moved to `SquidCore`
+- [x] parse org `#+TRANSCLUDE:` (with `:only-contents`, `:lines`, `:squid-display`; other options kept raw) and the Markdown link plus `<!-- transclude … -->` paragraph
+- [x] add `.transclusion(kind)` to `StyleSelector` and `transclusionDisplay` to `BlockStyle`, integrated with A's resolver (default `.full`)
+- [x] `Workspace.expand` (the workspace is the document provider) applies the fixed order: content, only-contents, lines, re-parse, nested expansion, display mode. Excerpts count grapheme clusters; without a length they keep the first block. It enforces a configurable depth limit and detects cycles by target identity on the expansion path. The caller supplies display modes
+- [x] index transclusions as `LinkKind.transclusion`, so they appear in backlinks
+- [x] `Workspace.createLink` to a `LinkDestination` returns a `LinkCreation` (ID insertion plus link); move plans now convert anchored links across roots the same way
 
 Tests:
 
-- [ ] the option-order example from the review: lines 3 to 5 with and without `only-contents`
-- [ ] cycles (A to B to A), two fragments of the same document (not a cycle), depth limit, and an unresolved target
-- [ ] a list item with a sublist: the marker identifies the whole item
+- [x] the option-order example from the review: lines 3 to 5 with and without `only-contents`
+- [x] cycles (A to B to A), two fragments of the same document (not a cycle), depth limit, and an unresolved target
+- [x] a list item with a sublist: the marker identifies the whole item
+
+Status: **done in v0.9.0** (2026-12-03). Parsers gained non-throwing `syntaxTree(_:)` entry points so expansion can re-parse without an unreachable error path. 146 source files, 2062 regions, 4994 lines, all at 100% coverage.
 
 ## Phase E: Source storage
 

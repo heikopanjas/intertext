@@ -6,6 +6,10 @@ struct IndexedFile: Sendable, Equatable {
     /// Heading IDs in document order, and each one's heading span at the same position.
     var headingIDs: [String]
     var headingIDSpans: [SourceSpan?]
+    /// Fragment IDs of paragraphs, lists, list items, and code blocks, in document order, and
+    /// each one's block span at the same position.
+    var fragmentIDs: [String]
+    var fragmentIDSpans: [SourceSpan?]
     /// Every anchor the file offers, first occurrence winning, mapped into `anchorSpans`.
     var anchors: [Anchor: Int]
     var anchorSpans: [SourceSpan?]
@@ -17,6 +21,8 @@ struct IndexedFile: Sendable, Equatable {
         self.summary = DocumentSummary(file: file, id: document.id.map(DocumentID.init(rawValue:)))
         self.headingIDs = []
         self.headingIDSpans = []
+        self.fragmentIDs = []
+        self.fragmentIDSpans = []
         self.anchors = [:]
         self.anchorSpans = []
         self.links = []
@@ -54,14 +60,20 @@ struct IndexedFile: Sendable, Equatable {
                     self.collect(heading.title, in: file)
                 case .paragraph(let paragraph):
                     self.addName(paragraph.name, span: paragraph.span)
+                    self.addFragment(paragraph.id, span: paragraph.span)
                     self.collect(paragraph.inlines, in: file)
                 case .list(let list):
                     self.addName(list.name, span: list.span)
+                    self.addFragment(list.id, span: list.span)
                     for item in list.items {
+                        self.addFragment(item.id, span: item.span)
                         self.collect(item.blocks, in: file, headings: &headings)
                     }
                 case .codeBlock(let codeBlock):
                     self.addName(codeBlock.name, span: codeBlock.span)
+                    self.addFragment(codeBlock.id, span: codeBlock.span)
+                case .transclusion(let transclusion):
+                    self.addLink(transclusion.link, kind: .transclusion, in: file)
                 case .quote(let blocks):
                     self.collect(blocks, in: file, headings: &headings)
                 case .table:
@@ -76,7 +88,7 @@ struct IndexedFile: Sendable, Equatable {
 
     /// Only links the `Normalizer` produced carry both an address and a destination span;
     /// hand-built links without them can't be resolved or rewritten, so they aren't indexed.
-    private mutating func addLink(_ link: Link, in file: FileKey) -> Void {
+    private mutating func addLink(_ link: Link, kind: LinkKind, in file: FileKey) -> Void {
         guard let address = link.address, let destinationSpan = link.destinationSpan else {
             return
         }
@@ -86,10 +98,18 @@ struct IndexedFile: Sendable, Equatable {
                 address: address,
                 rawDestination: link.rawDestination,
                 target: .unresolved(.notFound),
+                kind: kind,
                 label: link.label.isEmpty == true ? nil : link.label.plainText,
                 span: link.span,
                 destinationSpan: destinationSpan
             ))
+    }
+
+    private mutating func addFragment(_ id: String?, span: SourceSpan?) -> Void {
+        if let id {
+            self.fragmentIDs.append(id)
+            self.fragmentIDSpans.append(span)
+        }
     }
 
     private mutating func addName(_ name: String?, span: SourceSpan?) -> Void {
@@ -102,7 +122,7 @@ struct IndexedFile: Sendable, Equatable {
         for inline in inlines {
             switch inline {
                 case .link(let link):
-                    self.addLink(link, in: file)
+                    self.addLink(link, kind: .link, in: file)
                 case .emphasis(let children):
                     self.collect(children, in: file)
                 case .strong(let children):

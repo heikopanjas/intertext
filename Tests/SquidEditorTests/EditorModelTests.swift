@@ -14,7 +14,7 @@ struct EditorModelTests {
         #expect(model.document == Document())
         #expect(model.styleRules.isEmpty == true)
         #expect(model.documentIndex == DocumentIndex())
-        #expect(model.quotedReferences.isEmpty == true)
+        #expect(model.transclusions.isEmpty == true)
     }
 
     @Test
@@ -23,13 +23,13 @@ struct EditorModelTests {
         let styleRules = [StyleRule(selector: .document)]
         var index = DocumentIndex()
         index.update(file: FileKey(root: "notes", path: "a.md"), document: Document(id: "x"))
-        let quotes = [QuotedReference(target: .unresolved(.notFound), displayMode: .inline)]
+        let quotes = [Transclusion(target: .unresolved(.notFound), displayMode: .inline)]
 
-        let model = EditorModel(document: document, styleRules: styleRules, documentIndex: index, quotedReferences: quotes)
+        let model = EditorModel(document: document, styleRules: styleRules, documentIndex: index, transclusions: quotes)
         #expect(model.document == document)
         #expect(model.styleRules == styleRules)
         #expect(model.documentIndex == index)
-        #expect(model.quotedReferences == quotes)
+        #expect(model.transclusions == quotes)
     }
 
     @Test

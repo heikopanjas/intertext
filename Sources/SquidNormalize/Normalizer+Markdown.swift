@@ -2,10 +2,16 @@ import SquidCore
 import SquidMarkdown
 
 extension Normalizer {
-    /// `nil` for `.blank` trivia — everything else maps to exactly one `Block`.
-    func normalizeMarkdownNode(_ node: MarkdownNode) -> (Block, [Diagnostic])? {
+    typealias IDCandidates = [(value: String?, span: SourceSpan?)]
+
+    /// `nil` for trivia: blank lines, front matter, and ID lines, whose IDs `normalize(markdown:)`
+    /// passes to the next block as `idCandidates`. A block that can't carry them warns.
+    func normalizeMarkdownNode(_ node: MarkdownNode, idCandidates: IDCandidates = []) -> (Block, [Diagnostic])? {
         switch node {
             case .frontMatter:
+                return nil
+
+            case .idLine:
                 return nil
 
             case .heading(let heading):
@@ -18,11 +24,16 @@ extension Normalizer {
                         id: identity.id,
                         span: heading.span
                     ))
-                return (block, identity.diagnostics)
+                return (block, identity.diagnostics + Self.danglingIDDiagnostics(idCandidates))
 
             case .paragraph(let paragraph):
-                let block = Block.paragraph(Paragraph(inlines: self.normalizeMarkdownInlines(paragraph.inlines), span: paragraph.span))
-                return (block, [])
+                if let transclusion = self.markdownTransclusion(paragraph) {
+                    return (transclusion.block, transclusion.diagnostics + Self.danglingIDDiagnostics(idCandidates))
+                }
+                let extracted = Self.extractingIDComments(paragraph.inlines)
+                let identity = self.validatedID(idCandidates + extracted.candidates, carrier: "paragraph id comment")
+                let block = Block.paragraph(Paragraph(inlines: self.normalizeMarkdownInlines(extracted.inlines), id: identity.id, span: paragraph.span))
+                return (block, identity.diagnostics)
 
             case .fencedCodeBlock(let fencedCodeBlock):
                 var diagnostics: [Diagnostic] = []
@@ -34,27 +45,23 @@ extension Normalizer {
                             span: fencedCodeBlock.openingFenceSpan
                         ))
                 }
+                let identity = self.validatedID(idCandidates, carrier: "id comment line")
                 let block = Block.codeBlock(
                     CodeBlock(
                         language: fencedCodeBlock.language,
                         info: fencedCodeBlock.infoString.isEmpty == true ? nil : fencedCodeBlock.infoString,
                         text: self.normalizeLineEndings(fencedCodeBlock.strippedBody),
+                        id: identity.id,
                         span: fencedCodeBlock.span
                     ))
-                return (block, diagnostics)
+                return (block, diagnostics + identity.diagnostics)
 
             case .list(let list):
                 var diagnostics: [Diagnostic] = []
                 let items = list.items.map { item -> ListItem in
-                    var itemBlocks: [Block] = []
-                    for node in item.blocks {
-                        guard let (itemBlock, nodeDiagnostics) = self.normalizeMarkdownNode(node) else {
-                            continue
-                        }
-                        itemBlocks.append(itemBlock)
-                        diagnostics.append(contentsOf: nodeDiagnostics)
-                    }
-                    return ListItem(blocks: itemBlocks, span: item.span)
+                    let normalized = self.normalizeMarkdownListItem(item)
+                    diagnostics.append(contentsOf: normalized.diagnostics)
+                    return normalized.item
                 }
                 let kind: ListKind
                 switch list.kind {
@@ -63,8 +70,9 @@ extension Normalizer {
                     case .ordered(_, let start):
                         kind = .ordered(start: start)
                 }
-                let block = Block.list(ListBlock(kind: kind, items: items, span: list.span))
-                return (block, diagnostics)
+                let identity = self.validatedID(idCandidates, carrier: "id comment line")
+                let block = Block.list(ListBlock(kind: kind, items: items, id: identity.id, span: list.span))
+                return (block, diagnostics + identity.diagnostics)
 
             case .blank:
                 return nil
@@ -73,7 +81,77 @@ extension Normalizer {
                 // Self-describing as raw source; no diagnostic — one note per
                 // unsupported construct would be deafening on a real file.
                 let block = Block.raw(RawBlock(format: .markdown, text: unknown.text, span: unknown.span))
-                return (block, [])
+                return (block, Self.danglingIDDiagnostics(idCandidates))
+        }
+    }
+
+    /// An ID comment in a list item's own paragraphs identifies the whole item, sublists
+    /// included; those paragraphs get no ID of their own.
+    private func normalizeMarkdownListItem(_ item: MarkdownListItem) -> (item: ListItem, diagnostics: [Diagnostic]) {
+        var blocks: [Block] = []
+        var diagnostics: [Diagnostic] = []
+        var candidates: IDCandidates = []
+        for node in item.blocks {
+            if case .paragraph(let paragraph) = node, self.markdownTransclusion(paragraph) == nil {
+                let extracted = Self.extractingIDComments(paragraph.inlines)
+                candidates += extracted.candidates
+                blocks.append(.paragraph(Paragraph(inlines: self.normalizeMarkdownInlines(extracted.inlines), span: paragraph.span)))
+                continue
+            }
+            guard let (block, nodeDiagnostics) = self.normalizeMarkdownNode(node) else {
+                continue
+            }
+            blocks.append(block)
+            diagnostics.append(contentsOf: nodeDiagnostics)
+        }
+        let identity = self.validatedID(candidates, carrier: "list item id comment")
+        return (ListItem(blocks: blocks, id: identity.id, span: item.span), diagnostics + identity.diagnostics)
+    }
+
+    /// A paragraph holding one link and a transclusion marker, apart from spaces, is a
+    /// transclusion.
+    private func markdownTransclusion(_ paragraph: MarkdownParagraph) -> (block: Block, diagnostics: [Diagnostic])? {
+        let significant = paragraph.inlines.filter { inline in
+            if case .text(let text) = inline {
+                return text.text.allSatisfy(\.isWhitespace) == false
+            }
+            return true
+        }
+        guard significant.count == 2, case .link(let link) = significant[0], case .transclusionMarker(let marker) = significant[1] else {
+            return nil
+        }
+        let options = Self.transclusionOptions(marker.options, keyPrefix: "", displayKey: nil)
+        let block = TransclusionBlock(link: self.normalizedMarkdownLink(link), displayMode: options.displayMode, selection: options.selection, span: paragraph.span)
+        return (.transclusion(block), Self.unsupportedOptionDiagnostics(options.unsupported, span: marker.optionsSpan))
+    }
+
+    /// `inlines` without their top-level ID comments, which become ID candidates. Spaces
+    /// before a removed comment are dropped with it.
+    private static func extractingIDComments(_ inlines: [MarkdownInline]) -> (inlines: [MarkdownInline], candidates: IDCandidates) {
+        var kept: [MarkdownInline] = []
+        var candidates: IDCandidates = []
+        for inline in inlines {
+            guard case .idComment(let comment) = inline else {
+                kept.append(inline)
+                continue
+            }
+            candidates.append((comment.id, comment.idSpan))
+            if case .text(var text)? = kept.last {
+                while text.text.last == " " {
+                    text.text.removeLast()
+                }
+                kept.removeLast()
+                if text.text.isEmpty == false {
+                    kept.append(.text(text))
+                }
+            }
+        }
+        return (kept, candidates)
+    }
+
+    static func danglingIDDiagnostics(_ candidates: IDCandidates) -> [Diagnostic] {
+        return candidates.map {
+            return Diagnostic(severity: .warning, message: "id comment line isn't directly above a paragraph, list, or code block; the ID is ignored", span: $0.span)
         }
     }
 
@@ -114,18 +192,7 @@ extension Normalizer {
                 return .text(self.normalizeLineEndings(text.text))
 
             case .link(let link):
-                // An empty `label` means the source had no description — see the
-                // matching note in Normalizer+Org.swift.
-                return .link(
-                    Link(
-                        destination: self.resolveURL(link.destination),
-                        rawDestination: link.destination,
-                        label: self.normalizeMarkdownInlines(link.label),
-                        title: link.title,
-                        address: self.markdownLinkAddress(link.destination),
-                        span: link.span,
-                        destinationSpan: link.destinationSpan
-                    ))
+                return .link(self.normalizedMarkdownLink(link))
 
             case .emphasis(let emphasis):
                 let children = self.normalizeMarkdownInlines(emphasis.children)
@@ -138,6 +205,26 @@ extension Normalizer {
 
             case .codeSpan(let codeSpan):
                 return .code(self.normalizeLineEndings(codeSpan.text))
+
+            case .idComment(let comment):
+                // Only top-level comments in a paragraph identify it; elsewhere it stays source.
+                return .raw(RawInline(format: .markdown, text: comment.text, span: comment.span))
+
+            case .transclusionMarker(let marker):
+                return .raw(RawInline(format: .markdown, text: marker.text, span: marker.span))
         }
+    }
+
+    /// An empty `label` means the source had no description; see `normalizedOrgLink`.
+    func normalizedMarkdownLink(_ link: MarkdownLink) -> Link {
+        return Link(
+            destination: self.resolveURL(link.destination),
+            rawDestination: link.destination,
+            label: self.normalizeMarkdownInlines(link.label),
+            title: link.title,
+            address: self.markdownLinkAddress(link.destination),
+            span: link.span,
+            destinationSpan: link.destinationSpan
+        )
     }
 }

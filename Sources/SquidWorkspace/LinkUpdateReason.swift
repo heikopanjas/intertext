@@ -4,10 +4,11 @@ public enum LinkUpdateReason: Sendable, Equatable {
     case rewritePath
     /// A path can't name the target across roots, so the link becomes an `id:` link.
     case convertToID
-    /// A path can't follow across roots and the link has an anchor, which an `id:` link to the
-    /// document would lose. No edit is proposed.
+    /// A path can't follow across roots and the link's anchor matches nothing, so there is no
+    /// heading or block to convert to. No edit is proposed.
     case anchorCannotFollow
-    /// A path can't follow across roots and the target has no usable ID to convert to. No edit
-    /// is proposed.
+    /// A path can't follow across roots and the target has no usable ID and can't get one: a
+    /// document whose ID is unusable, an unindexed file, or an org list item. No edit is
+    /// proposed.
     case noUsableID
 }

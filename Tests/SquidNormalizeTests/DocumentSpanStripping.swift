@@ -29,6 +29,11 @@ func stripSpans(_ block: Block) -> Block {
             return .table(Table(rows: table.rows, span: nil))
         case .thematicBreak:
             return .thematicBreak(nil)
+        case .transclusion(let transclusion):
+            guard case .link(let link) = stripSpans(Inline.link(transclusion.link)) else {
+                return block
+            }
+            return .transclusion(TransclusionBlock(link: link, displayMode: transclusion.displayMode, selection: transclusion.selection))
         case .raw(let raw):
             return .raw(RawBlock(format: raw.format, text: raw.text, span: nil))
     }

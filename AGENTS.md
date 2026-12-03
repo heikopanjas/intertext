@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 15:20 CET (v0.8.0)
+**Last updated:** 2026-12-03 17:55 CET (v0.9.0)
 
 <!-- {preamble} -->
 
@@ -166,7 +166,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   columns or silently round external ranges to character boundaries. Prevent stale analysis
   from replacing current annotations. Temporary symbol ranges do not provide persistent
   fragment identity; durable references require a separate reconciliation policy.
-- **Cross-document links** (implemented in v0.8.0 except text/code identity, see
+- **Cross-document links** (implemented in v0.8.0, anchored moves across roots in v0.9.0,
+  text/code identity still open; see
   "Cross-Document Links" in `Docs/squid_software_design.md`). Layering: `Normalizer` parses
   each format's link syntax into a format-neutral `LinkAddress` (in `SquidCore`, with
   `Link.destinationSpan`); `SquidIndex` resolves addresses and never knows a format;
@@ -193,7 +194,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   each with its reason and the post-move result if skipped); the caller picks what to
   apply. Conversions' ID insertions are collected once per file in `MovePlan.idInsertions`
   until Milestone 3 makes two-document edits one atomic change set. Anchored path links
-  can't follow a move across roots until Phase 6 can insert heading and fragment IDs. Headings share the document ID namespace (org
+  across roots convert to the matched heading's or block's ID, assigned once per element. Headings share the document ID namespace (org
   heading `:PROPERTIES:` drawer; Markdown `<!-- id: … -->` at the end of the heading line,
   removed from the title into `Heading.id`). Heading IDs are assigned only when a caller
   asks Squid to create a link or transclusion to the heading. Text and code files carry
@@ -202,8 +203,16 @@ testing, and concurrency skills) live in `.claude/skills/`.
   resolve to `.anchor` and break on rename; the first match in document order wins, with
   no plain-text search fallback. An anchor without a path searches the linking document.
   As in org, an untyped org link is a path only when it starts with `/`, `./`, or `../`
-- **Planned fragments and transclusion** (design settled 2026-12-03, see "Referenceable
-  Fragments and Transclusion" in `Docs/squid_software_design.md`): a fragment is one whole block
+- **Fragments and transclusion** (implemented in v0.9.0, see "Referenceable Fragments and
+  Transclusion" in `Docs/squid_software_design.md`). Model: `TransclusionBlock`,
+  `TransclusionSelection`, and `TransclusionDisplayMode` live in `SquidCore`
+  (`Block.transclusion`); `Transclusion` in `SquidReferences` is the resolved form.
+  `Workspace.expand` re-parses the selected source slice in the target's format and takes
+  the display mode from the caller; `Workspace.createLink` names targets with
+  `LinkDestination` (`.document`, `.element`, `.listItem`, since a one-item list shares its
+  item's span). ID insertion edits live in `Workspace+Identity.swift`. The Markdown inline
+  parser recognizes only Squid's two comment forms (`MarkdownCommentScanner`); every other
+  HTML comment stays text. Design rules: a fragment is one whole block
   (paragraph, list, list item, code block, table, block quote), never a sub-block range.
   Fragment IDs join the shared ID namespace and are assigned on demand. org: affiliated
   keyword `#+ATTR_SQUID: :id` above the element (org list items are not addressable on
@@ -333,8 +342,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 129 files and `Tests/` 48 as of v0.8.0, after Phase C added
-  the index, link model, and `SquidWorkspace` types and their suites). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 146 files and `Tests/` 57 as of v0.9.0, after Phase D added
+  the fragment, transclusion, expansion, and link-creation types and their suites). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -373,10 +382,12 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.8.0 (129 source files, 1665 regions, 4133 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.9.0 (146 source files, 2062 regions, 4994 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
-  enforces the gate.
+  enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing
+  threads, non-atomic coverage counters lose increments and derived regions randomly read
+  as uncovered. Don't remove the flag to speed it up.
   Region coverage is the stricter of the two metrics and the one to watch — a line with an
   uncovered branch still reports as a covered line. Unreachable defensive code should not be
   covered by contrived tests; prefer making the impossible state unrepresentable, or leave the

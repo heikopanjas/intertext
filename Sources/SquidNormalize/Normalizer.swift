@@ -23,18 +23,28 @@ public struct Normalizer: Sendable {
         var diagnostics = syntaxTree.diagnostics + header.diagnostics
         var blocks: [Block] = []
         // Attached affiliated keywords sit directly above their element, so a pending
-        // `#+NAME:` always belongs to the next block produced.
+        // `#+NAME:` or `#+ATTR_SQUID: :id` always belongs to the next block produced.
         var pendingName: String?
+        var pendingIDs: [(value: String?, span: SourceSpan?)] = []
         for node in syntaxTree.nodes {
-            if let name = Self.attachedName(node) {
-                pendingName = name
+            if let keyword = Self.attachedKeyword(node) {
+                if keyword.key.uppercased() == "NAME" {
+                    pendingName = keyword.value
+                }
+                if keyword.key.uppercased() == "ATTR_SQUID" {
+                    if let candidate = Self.squidIDCandidate(keyword) {
+                        pendingIDs.append(candidate)
+                    }
+                }
             }
             guard let (block, nodeDiagnostics) = self.normalizeOrgNode(node) else {
                 continue
             }
-            blocks.append(self.named(block, pendingName))
+            let identity = self.validatedID(pendingIDs, carrier: "#+ATTR_SQUID :id")
+            blocks.append(self.annotated(block, name: pendingName, id: identity.id))
             pendingName = nil
-            diagnostics.append(contentsOf: nodeDiagnostics)
+            pendingIDs = []
+            diagnostics.append(contentsOf: nodeDiagnostics + identity.diagnostics)
         }
         return NormalizationResult(document: Document(id: header.id, metadata: header.metadata, blocks: blocks), diagnostics: diagnostics)
     }
@@ -43,13 +53,24 @@ public struct Normalizer: Sendable {
         let header = self.markdownDocumentHeader(syntaxTree.nodes)
         var diagnostics = syntaxTree.diagnostics + header.diagnostics
         var blocks: [Block] = []
+        // An ID line gives its ID to the block directly below it; anything else in between
+        // leaves the ID unattached.
+        var pendingIDs: IDCandidates = []
         for node in syntaxTree.nodes {
-            guard let (block, nodeDiagnostics) = self.normalizeMarkdownNode(node) else {
+            guard let (block, nodeDiagnostics) = self.normalizeMarkdownNode(node, idCandidates: pendingIDs) else {
+                if case .idLine(let line) = node {
+                    pendingIDs.append((line.comment.id, line.comment.idSpan))
+                    continue
+                }
+                diagnostics.append(contentsOf: Self.danglingIDDiagnostics(pendingIDs))
+                pendingIDs = []
                 continue
             }
+            pendingIDs = []
             blocks.append(block)
             diagnostics.append(contentsOf: nodeDiagnostics)
         }
+        diagnostics.append(contentsOf: Self.danglingIDDiagnostics(pendingIDs))
         return NormalizationResult(document: Document(id: header.id, metadata: header.metadata, blocks: blocks), diagnostics: diagnostics)
     }
 

@@ -60,6 +60,22 @@ enum MarkdownInlineParser {
                 continue
             }
 
+            // Squid's ID and transclusion comments; any other comment stays text. Not inside
+            // link labels, where they would make no sense.
+            if allowsLink == true, scanner.current == "<" {
+                let beforeAttempt = scanner
+                if let comment = MarkdownCommentScanner.idComment(&scanner) {
+                    Self.commit(.idComment(comment), into: &result, runStart: &runStart, runStartIndex: &runStartIndex, before: beforeAttempt, in: scanner)
+                    continue
+                }
+                if let marker = MarkdownCommentScanner.transclusionMarker(&scanner) {
+                    Self.commit(.transclusionMarker(marker), into: &result, runStart: &runStart, runStartIndex: &runStartIndex, before: beforeAttempt, in: scanner)
+                    continue
+                }
+                scanner.advance()
+                continue
+            }
+
             // An image marker (`![alt](src)`) is not a link; leave it as text.
             if allowsLink == true, scanner.current == "[", Self.isImageMarker(scanner) == false {
                 let beforeAttempt = scanner

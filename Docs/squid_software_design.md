@@ -129,9 +129,11 @@ Squid/
     SquidWorkspace/
       Workspace.swift
       MovePlan.swift
+      TransclusionExpansion.swift
+      LinkCreation.swift
 ```
 
-`SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions and move plans.
+`SquidWorkspace` (since v0.8.0) depends on the parsers, `SquidNormalize`, and `SquidIndex`. It parses, normalizes, and indexes files, and generates the format-specific edits the format-free index can't: ID insertions, link creation, and move plans. Since v0.9.0 it also expands transclusions.
 
 This keeps parsing, semantics, typography, indexing, references, and editor behavior separate.
 
@@ -753,7 +755,7 @@ A rename or move changes a document's path, not its ID, so `id:` links keep work
 
 Every update is labeled with its reason (`rewritePath`, `convertToID`, `anchorCannotFollow`, `noUsableID`). The ID insertions that conversions rely on are collected once per file in `MovePlan.idInsertions`, so applying several conversions never inserts the same ID twice; a conversion's insertion must be applied with or before it. Milestone 3's atomic change sets will group them. For each affected link, the plan also states what it would resolve to if its edit is not applied.
 
-As of v0.8.0, a path link with an anchor can't follow a move across roots: an `id:` link to the document would lose the anchor, and inserting a heading or fragment ID arrives with Phase 6. Such links get `anchorCannotFollow` and no edit. A declined link is not marked specially. After the move, the index re-resolves it normally, so it may become unresolved or resolve to a different file with the same relative path. The plan makes that visible in advance.
+Since v0.9.0, a path link with an anchor follows a move across roots too: it becomes an `id:` link to the heading or block the anchor matched, which gets a new ID if it has none. Each element gets one ID however many links need it. Only an anchor that matches nothing gets `anchorCannotFollow`.
 
 General text and source files participate in indexing through the same shared source-document model. Their identity is opt-in: a supported language can carry a `squid-id:` marker in a line comment, such as `// squid-id: 3f2a…` or `# squid-id: 3f2a…`, on the first line or after a shebang or encoding line. Squid knows the comment syntax of common languages, and the caller can add more. Squid never inserts this marker automatically; it adds one only when a caller asks to create an `id:` link to the file. Plain text, and languages without a known comment syntax, have no ID: they are indexed by `FileKey`, path links reach them, and moves are handled by path rewrites. Do not infer document links from arbitrary text or treat programming-language symbol references as Markdown/org links. Richer code navigation can later use additional LSP capabilities and its own normalized relationships.
 
@@ -777,7 +779,7 @@ Fragments are addressable semantic regions.
 Transclusions are rendered references to those regions.
 ```
 
-Everything in this section is planned. The current `SquidReferences` types are plain data.
+Implemented in v0.9.0, except where a section says otherwise. Tables and block quotes can't be fragments until their parsers exist.
 
 ### What a fragment is
 
@@ -809,9 +811,9 @@ An org block can also carry a `#+NAME:` label. That label is a local anchor, rea
 
 Markdown uses the same `<!-- id: … -->` comment as headings:
 
-- inside a paragraph's text, usually at the end of its last line; it identifies that paragraph and moves with it
+- inside a paragraph's text, anywhere and usually at the end of its last line; it identifies that paragraph and moves with it. Spaces before it are dropped with it. A line starting with `<!--` is an HTML block in CommonMark, so the comment can't start the paragraph
 - inside a list item's own text, usually at the end of its first line; it identifies the whole list item, including its sublists. Paragraphs inside list items are not addressable on their own
-- on its own line directly above a block, with no blank line between; this is the form for fenced and indented code, tables, block quotes, and whole lists, whose content can't hold the comment
+- on its own line directly above a block, with no blank line between, indented at most 3 spaces; this is the form for fenced code and whole top-level lists, whose content can't hold the comment. A comment line followed by a blank line, a heading, or anything else that can't carry an ID gets a warning and is ignored
 
 ````markdown
 Typography rules belong to the style engine. <!-- id: 5d1e8a2c-6f3b-4a7d-8e9c-1b2a3c4d5e6f -->
@@ -880,17 +882,15 @@ Transclusions count as references to their target. They appear in backlinks next
 
 ### Transclusion model
 
-```swift
-public struct FragmentID: Sendable, Hashable {
-    public let rawValue: String
-}
+`TransclusionDisplayMode`, `TransclusionSelection`, and `TransclusionBlock` live in `SquidCore`, because `Block.transclusion` holds a transclusion as it is written. `Transclusion` in `SquidReferences` is a resolved one.
 
-public struct Transclusion: Sendable, Equatable {
-    public var target: LinkTarget
+```swift
+/// SquidCore: a transclusion as written.
+public struct TransclusionBlock: Sendable, Equatable {
+    public var link: Link
     /// `nil` lets the style engine decide.
     public var displayMode: TransclusionDisplayMode?
     public var selection: TransclusionSelection
-    public var citation: CitationStyle?
     public var span: SourceSpan?
 }
 
@@ -904,14 +904,30 @@ public struct TransclusionSelection: Sendable, Equatable {
 public enum TransclusionDisplayMode: Sendable, Equatable {
     case inline
     case blockQuote
+    /// `nil` keeps only the first block.
     case excerpt(maxLength: Int?)
     case full
 }
+
+/// SquidReferences: a resolved transclusion.
+public struct Transclusion: Sendable, Equatable {
+    public var target: LinkTarget
+    public var displayMode: TransclusionDisplayMode?
+    public var selection: TransclusionSelection
+    public var citation: CitationStyle?
+    public var span: SourceSpan?
+}
 ```
 
-Transclusions and links share `LinkTarget` (see [Link model](#link-model)). `DocumentLink` gains a `kind` that says whether a reference is a link or a transclusion, so backlinks can tell them apart.
+Transclusions and links share `LinkTarget` (see [Link model](#link-model)). The index records a transclusion as a `DocumentLink` with `kind: .transclusion`, so backlinks tell them apart.
 
-"Transclusion" is the name for this feature, matching org's `#+TRANSCLUDE:` keyword. "Quote" means only the block quote construct (Markdown `>`, org `#+BEGIN_QUOTE`, `Block.quote`, `StyleSelector.quote`). The code still uses the older names `QuotedReference`, `QuoteDisplayMode`, and `EditorModel.quotedReferences`; they get the new names when the feature is implemented.
+"Transclusion" is the name for this feature, matching org's `#+TRANSCLUDE:` keyword. "Quote" means only the block quote construct (Markdown `>`, org `#+BEGIN_QUOTE`, `Block.quote`, `StyleSelector.quote`).
+
+### Expansion and link creation
+
+`Workspace.expand(_:in:depthLimit:displayMode:)` (since v0.9.0) returns a `TransclusionExpansion`: the target, a `TransclusionStatus` (`expanded`, `unresolved(reason)`, `externalURL`, `cycle`, `depthLimit`), the display mode, the selected content as blocks, and one nested expansion per transclusion in that content. It takes the target's source range, applies the selection to the source lines, and parses the result in the target's format, so code layout survives exactly; spans inside are relative to the selected text. A heading's content is its subtree, up to the next heading at the same or a higher level. The caller passes the display mode for each transclusion, by default the source's or `.full`, so a frontend can plug in the style engine's resolved mode. `Theme.resolve(_:targetKind:)` takes the target kind the same way; by default it is the kind the link syntax spells, and `id:` links count as documents unless the caller knows better.
+
+`Workspace.createLink(to:in:at:label:kind:)` returns the edits that insert a link or transclusion to a `LinkDestination`: a document, an element (heading, paragraph, list, or code block), or a list item. A list with one item has the same span as that item, so items are named separately. A target without an ID gets one: a heading in org a drawer `:ID:` (after its planning line), in Markdown a trailing comment; an org block an `#+ATTR_SQUID:` line directly above it; a Markdown paragraph or list item a comment at the end of its first or last line; a Markdown code block or top-level list an ID line above it. org list items, and blocks nested inside list items, can't take one.
 
 ### Code and verbatim text
 
@@ -1053,7 +1069,7 @@ Status: done in v0.8.0. Parser prerequisites landed in v0.7.0; the index, link r
 
 ### Phase 6: References and transclusion
 
-Status: designed (see [Referenceable Fragments and Transclusion](#referenceable-fragments-and-transclusion)); only placeholder data types exist.
+Status: done in v0.9.0 for paragraphs, lists, list items, and code blocks (see [Referenceable Fragments and Transclusion](#referenceable-fragments-and-transclusion)). Tables and block quotes wait for their parsers.
 
 - fragment IDs: org `#+ATTR_SQUID: :id`, Markdown `<!-- id: … -->`, stored as `id` on paragraphs, lists, list items, and code blocks; tables and block quotes follow their parsers
 - `#+TRANSCLUDE:` and Markdown `<!-- transclude -->` parsing, with display and selection options
@@ -1245,10 +1261,9 @@ Known limitations, accepted for now:
 - **org list items** can't be referenced on their own, because org doesn't allow affiliated keywords on items.
 - **Sub-block ranges and code symbols** have no durable identity. They need the reconciliation policy described in [Code and verbatim text](#code-and-verbatim-text).
 - **Tables and block quotes** can't be fragments until their parsers exist.
+- **Spans in transcluded content** are relative to the selected text, not the target file. Mapping them back to the target is Milestone 4's origin-map work.
 - **Plain text, and code in languages without a known comment syntax,** have no stable ID; only path links reach them.
 - **Typography can't be verified inside Squid.** Squid has no frontend, so its precise-typography goal covers only the resolved style values. Whether they produce the intended layout shows only in the first editor built on Squid, outside this repository.
-- **Code lags the design.** `QuotedReference`, `QuoteDisplayMode`, and `EditorModel.quotedReferences` still exist in `Sources/` under their old names until Phase 6.
-- **Anchored links across roots.** A move across roots can't keep a heading or block anchor until heading and fragment ID insertion exists (Phase 6).
 
 Decisions still open (from `Docs/editor_foundation_handoff.md`), not postponed:
 

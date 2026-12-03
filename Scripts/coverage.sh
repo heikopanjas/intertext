@@ -6,7 +6,10 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-swift test --enable-code-coverage
+# Serialized on purpose: Swift Testing runs tests on parallel threads, and LLVM's coverage
+# counters aren't updated atomically. A region whose count is derived by subtracting
+# counters can then read as zero after a lost increment, failing the gate at random.
+swift test --enable-code-coverage --no-parallel
 
 BIN=$(swift build --show-bin-path)
 PROFDATA="$BIN/codecov/default.profdata"

@@ -33,6 +33,11 @@ struct MarkdownBlockParser {
                 nodes.append(.list(Self.parseList(line, marker, &reader)))
                 continue
             }
+            if let idLine = Self.idLine(line) {
+                reader.advance()
+                nodes.append(.idLine(idLine))
+                continue
+            }
             if Self.isOutOfScopeBlockStarter(line) == true {
                 reader.advance()
                 nodes.append(.unknown(MarkdownUnknownLines(text: String(line.text), span: line.span, fullSpan: line.fullSpan)))
@@ -195,28 +200,9 @@ struct MarkdownBlockParser {
         while scanner.index < commentStart {
             scanner.advance()
         }
-        let start = scanner.location
-        _ = scanner.match("<!--")
-        scanner.advance(while: { $0 == " " })
-        guard scanner.match("id:") == true else {
+        guard let comment = MarkdownCommentScanner.idComment(&scanner) else {
             return nil
         }
-        scanner.advance(while: { $0 == " " })
-        let idStart = scanner.location
-        let idStartIndex = scanner.index
-        while let character = scanner.current, character != " " {
-            if character == "-", scanner.peek(1) == "-", scanner.peek(2) == ">" {
-                break
-            }
-            scanner.advance()
-        }
-        let id = scanner.text(from: idStartIndex)
-        let idSpan = scanner.span(from: idStart)
-        scanner.advance(while: { $0 == " " })
-        guard id.isEmpty == false, scanner.match("-->") == true else {
-            return nil
-        }
-        let span = scanner.span(from: start)
         scanner.advance(while: { $0 == " " })
         guard scanner.isAtEnd == true else {
             return nil
@@ -226,7 +212,24 @@ struct MarkdownBlockParser {
         while contentEnd > text.startIndex, text[text.index(before: contentEnd)] == " " {
             contentEnd = text.index(before: contentEnd)
         }
-        return (MarkdownIDComment(id: String(id), idSpan: idSpan, span: span), contentEnd)
+        return (comment, contentEnd)
+    }
+
+    /// A line holding only an ID comment, with up to 3 leading spaces.
+    private static func idLine(_ line: SourceLine) -> MarkdownIDLine? {
+        guard line.leadingSpaceCount <= 3 else {
+            return nil
+        }
+        var scanner = SourceScanner(line.text, startingAt: line.span.start)
+        scanner.advance(while: { $0 == " " })
+        guard let comment = MarkdownCommentScanner.idComment(&scanner) else {
+            return nil
+        }
+        scanner.advance(while: { $0 == " " })
+        guard scanner.isAtEnd == true else {
+            return nil
+        }
+        return MarkdownIDLine(comment: comment, span: line.span, fullSpan: line.fullSpan)
     }
 
     // MARK: - Fenced code blocks

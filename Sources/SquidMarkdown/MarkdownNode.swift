@@ -12,6 +12,8 @@ public enum MarkdownNode: Sendable, Equatable {
     case paragraph(MarkdownParagraph)
     case fencedCodeBlock(MarkdownFencedCodeBlock)
     case list(MarkdownList)
+    /// A line holding only an ID comment, for the block directly below.
+    case idLine(MarkdownIDLine)
     case blank(MarkdownBlankLines)
     case unknown(MarkdownUnknownLines)
 }
@@ -28,6 +30,8 @@ extension MarkdownNode {
             case .fencedCodeBlock(let node):
                 return node.fullSpan
             case .list(let node):
+                return node.fullSpan
+            case .idLine(let node):
                 return node.fullSpan
             case .blank(let node):
                 return node.fullSpan
