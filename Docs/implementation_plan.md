@@ -1,0 +1,280 @@
+# Squid Implementation Plan
+
+Created 2026-12-03 at v0.5.0. This plan turns [squid_software_design.md](squid_software_design.md) into ordered, actionable phases. The design stays the source of truth for *what* to build. This plan says *in which order* and *when a phase is done*. When the two disagree, fix the design first, then this plan.
+
+Phases are lettered so they don't clash with the design's numbered Phases (engine track) and Milestones (editor track). Each phase names the design section it implements.
+
+| Phase | Implements | Track | Depends on |
+|---|---|---|---|
+| A | Style resolution (design Phase 4) | engine | none |
+| B | Metadata and identity parsing (Phase 5 prerequisites) | engine | none |
+| C | Index and link resolution (Phase 5) | engine | B |
+| D | Fragments and transclusion (Phase 6) | engine | A, C |
+| E | Source storage (Milestone 2) | editor | none |
+| F | Transactions, history, sessions (Milestone 3) | editor | E |
+| G | Analysis adapter and presentation (Milestone 4) | editor | A, F |
+| H | Text and code documents (planned extension) | editor | E, C |
+| I | Optional LSP analysis (Milestone 6) | editor | G, H |
+| J | Live index and host integration (Milestone 7) | join | C, D, F, G |
+| K | Performance and delivery gates (Milestone 8) | all | continuous, final gate after J |
+
+Postponed and not planned here: Milestone 1 (Linux), Windows, and the transport evaluation. Removed: Milestone 5 (frontends).
+
+A and B are independent and can run in parallel. E is independent of the engine track, but the roadmap puts the engine track first, so start E after D unless capacity allows overlap.
+
+## Definition of done (every phase)
+
+A phase is done only when all of these hold:
+
+- [ ] `Scripts/coverage.sh` passes: all tests green, 100% line and region coverage
+- [ ] `swift format lint --strict --recursive Sources Tests Package.swift` reports nothing
+- [ ] every new source target has a matching test target in the same change
+- [ ] public API has DocC `///` comments; non-obvious invariants are documented at the type that enforces them
+- [ ] the design doc's status line for the implemented Phase or Milestone is updated
+- [ ] `AGENTS.md`, `UPDATES.md`, and `README.md` (features, modules) reflect the change
+- [ ] `VERSION` is bumped per the `semantic-versioning` skill. Before 1.0, new or breaking API is a MINOR bump
+- [ ] the maintainer reviewed and approved the commits
+
+Load `swift-coding-conventions` and `swift-testing-pro` before writing Swift, and `swift-concurrency-pro` for any concurrent code.
+
+## Interim edit contract (applies to C and D)
+
+The engine track emits edits (ID insertions, link creation, move plans) before Phase F delivers revisions and transactions. Until then:
+
+- [ ] add `SourceEdit` to `SquidCore`: a UTF-8 byte range plus replacement text, made against one exact source text
+- [ ] add `SourceEditGroup`: edits for several files that belong together, with each edit's reason. The group is informational until F makes it atomic
+- [ ] document that a caller must apply an edit to the exact text it was computed from, or recompute it
+
+Phase F replaces this contract with revision-checked transactions and atomic change sets, keeping `SourceEdit` as the payload.
+
+---
+
+## Phase A: Style resolution
+
+Implements design Phase 4 and [Resolving overlapping rules](squid_software_design.md#resolving-overlapping-rules-decided-2026-12-03).
+
+**Goal:** given a `Document` and a theme, produce a complete, platform-neutral resolved style for every block and inline run.
+
+Tasks:
+
+- [ ] split rule-side and resolved types in `SquidStyle`: `TextStyleOverrides` and `BlockStyleOverrides` with every property optional; `TextStyle` and `BlockStyle` become the complete resolved values
+- [ ] move paragraph spacing out of `TextStyle`; it duplicates `BlockStyle.marginBefore`/`marginAfter`, and block properties don't inherit
+- [ ] add built-in defaults so every property always has a value
+- [ ] add `Theme`, an ordered list of `StyleRule`s. At construction, merge rules with the same selector in declaration order, so the later rule wins and lookup is O(1) per selector
+- [ ] add the resolver: one pass over the document, keeping a stack of enclosing blocks and inlines. Order: defaults, `.document`, blocks outermost first, inlines outermost first. Text properties inherit; block properties come only from the matching block's rule or the defaults
+- [ ] map every `Block` and `Inline` case to its selector: `heading(level:)`, `list(depth:)` with depth counted from 1, `paragraph`, `codeBlock`, `quote`, `emphasis`, `strong`, `underline`, `strikethrough`, `inlineCode`
+- [ ] define the output, a styled tree that mirrors `Document` with resolved styles per block and run. Keep it value-typed and `Sendable`; Phase G builds presentation snapshots from it
+
+Tests:
+
+- [ ] the worked example from the design (strong inside heading 1) gives exactly family Iowan, size 28, weight heavy
+- [ ] cascade order, last-declared-wins for equal selectors, and block properties not inheriting
+- [ ] every selector is reachable from a parsed org and Markdown document
+- [ ] the same document with two themes gives different styles and an unchanged `Document`
+
+Done when the definition of done holds and the design's Phase 4 status says implemented.
+
+## Phase B: Metadata and identity parsing
+
+Implements the parser prerequisites in design Phase 5: [Document identity](squid_software_design.md#document-identity), [Heading identity](squid_software_design.md#heading-identity), [Markdown Scope](squid_software_design.md#markdown-scope).
+
+**Goal:** both parsers read every identity and metadata carrier byte-exactly, and `Normalizer` fills `Document.metadata`, a document ID, and `Heading.id`.
+
+Tasks, shared:
+
+- [ ] add ID validation in `SquidCore` at `package` access: non-empty, printable, no whitespace, `[`, `]`, `<`, `>`, or `-->`
+- [ ] add `Document.id: String?` and `Heading.id: String?`
+- [ ] diagnostics: error for a present but unusable ID (invalid characters, non-scalar value, repeated key or property); info for front matter left out of `metadata`
+
+Tasks, org:
+
+- [ ] file-level property drawer before the first heading, and `#+KEY: value` keywords, filling `metadata`. `:ID:` becomes `Document.id`
+- [ ] heading planning lines (`SCHEDULED:`, `DEADLINE:`, `CLOSED:`), kept raw in the syntax tree, so the drawer after them is found
+- [ ] heading property drawers. `:ID:` becomes `Heading.id`; `CUSTOM_ID` is kept for anchors in C
+- [ ] affiliated keywords `#+NAME:` and `#+ATTR_SQUID:`, attached to the following element in the syntax tree. Normalization of fragment IDs waits for D
+
+Tasks, Markdown:
+
+- [ ] front matter: a `---` block at the very start, parsed as flat YAML (top-level `key: value`, plain or quoted scalars). `id` becomes `Document.id`; everything else goes to `metadata`, and anything unparsed stays raw
+- [ ] a trailing `<!-- id: … -->` on ATX and setext heading lines: removed from the title, stored in `Heading.id`, byte-exact in the syntax tree
+
+Tests:
+
+- [ ] the existing round-trip property suites still pass with the new constructs, and the syntax tree reproduces the source byte for byte
+- [ ] a table of valid and invalid IDs per carrier, including repeated keys and non-scalar YAML
+- [ ] org drawers with and without planning lines, and drawers that aren't property drawers staying raw
+
+Manual check, recorded in the design's Known Open Issues: push a sample Markdown file with a heading ID comment to GitHub and confirm the heading anchor ignores the comment.
+
+## Phase C: Index and link resolution
+
+Implements design Phase 5: [Workspace roots](squid_software_design.md#workspace-roots), [Link syntax and resolution](squid_software_design.md#link-syntax-and-resolution), [Link model](squid_software_design.md#link-model), [Document index](squid_software_design.md#document-index), [Rename and move](squid_software_design.md#rename-and-move).
+
+**Goal:** an incrementally updated index over workspace roots that resolves every link form and plans moves. This is a breaking API change to `SquidIndex` and `SquidReferences`.
+
+Tasks, model:
+
+- [ ] add `FileKey`, `DocumentRef`, `LinkAddress`, `Anchor`, `AddressKey`, `LinkKind`, and `UnresolvedReason` to `SquidIndex`
+- [ ] reshape `LinkTarget` (drop `path`; add `section`, `anchor`, `fragment`; use `DocumentRef`) and `DocumentLink` (`FileKey` source, address, required spans)
+- [ ] move `HeadingID` and `FragmentID` from `SquidReferences` to `SquidIndex`; delete `ReferenceTarget`
+- [ ] add `Link.destinationSpan` in `SquidCore`, filled by `Normalizer` from the syntax trees
+
+Tasks, resolution:
+
+- [ ] write the slug algorithm into the design (Unicode, punctuation, emoji, duplicate suffixes `-1`, `-2`), then implement it. This closes a Known Open Issue
+- [ ] address parsing per format: org typed links (`file:`, `id:`), untyped links (a path only with `/`, `./`, or `../`), and search options (`::*Title`, `::#id`, `::name`); Markdown percent-decoding, `#anchor`, and `id:`. Check for `id:` and `file:` before URL detection
+- [ ] path resolution within the linking document's root: relative paths, leading `/`, `outsideRoot`, no extension guessing
+- [ ] anchor resolution: first match in document order; records the anchor kind and the matched node's span
+
+Tasks, index:
+
+- [ ] `DocumentIndex` with `files`, `filesByID`, `linksBySource`, `linksByTarget`, and `linksByAddress`
+- [ ] `update(file:document:)` and `remove(file:)`: replace the file's links, then re-resolve exactly the links whose address keys changed. Duplicate IDs resolve as `ambiguousID`, and removing a duplicate restores the links
+- [ ] emit an ID-insertion `SourceEdit` for a document without an ID, and none for an unusable one
+- [ ] `planMove(from:to:)`: path rewrites, the moved file's own relative links, `id:` conversions plus ID insertions where a path can't follow, a reason per edit, and each link's result if its edit is skipped
+
+Tests:
+
+- [ ] resolution table tests for every link form in both formats
+- [ ] property test: any sequence of `update`/`remove` calls gives the same index as a full rebuild from the final files. This is the main guard for incremental correctness
+- [ ] duplicate-ID add and remove, cross-root moves, a declined rewrite resolving to a different file, and `outsideRoot`
+
+## Phase D: Fragments and transclusion
+
+Implements design Phase 6: [Referenceable Fragments and Transclusion](squid_software_design.md#referenceable-fragments-and-transclusion).
+
+**Goal:** paragraphs, lists, list items, and code blocks can carry IDs, and transclusions resolve and expand live.
+
+Tasks, fragments:
+
+- [ ] add `id: String?` to `Paragraph`, `ListBlock`, `ListItem`, and `CodeBlock`
+- [ ] org: `#+ATTR_SQUID: :id` on paragraphs, lists, and source blocks (parsed in B) becomes the block's `id`
+- [ ] Markdown: a comment inside paragraph text identifies the paragraph; inside a list item's own text, the whole item; on its own line directly above a block, that block. `Normalizer` removes it from content
+- [ ] index fragment IDs in the shared namespace; resolve `id:` links to fragments and `#+NAME:` anchors to blocks
+
+Tasks, transclusion:
+
+- [ ] rename `QuotedReference` to `Transclusion`, `QuoteDisplayMode` to `TransclusionDisplayMode`, and `EditorModel.quotedReferences` to `transclusions`; add `TransclusionSelection`
+- [ ] add a core-level `Block.transclusion` case holding the raw address and options, so `SquidCore` doesn't depend on `SquidReferences`
+- [ ] parse org `#+TRANSCLUDE:` (with `:only-contents`, `:lines`, `:squid-display`; other options kept raw) and the Markdown link plus `<!-- transclude … -->` paragraph
+- [ ] add `.transclusion(kind)` to `StyleSelector` and `transclusionDisplay` to `BlockStyle`, integrated with A's resolver (default `.full`)
+- [ ] the expander takes a document provider from the caller and applies the fixed order: content, only-contents, lines, nested expansion, display mode. Excerpts count grapheme clusters. It enforces a configurable depth limit and detects cycles by target identity on the expansion path
+- [ ] index transclusions as `LinkKind.transclusion`, so they appear in backlinks
+- [ ] link-creation API: inserting a link or transclusion to a heading or fragment without an ID returns a `SourceEditGroup` (ID insertion plus link)
+
+Tests:
+
+- [ ] the option-order example from the review: lines 3 to 5 with and without `only-contents`
+- [ ] cycles (A to B to A), two fragments of the same document (not a cycle), depth limit, and an unresolved target
+- [ ] a list item with a sublist: the marker identifies the whole item
+
+## Phase E: Source storage
+
+Implements [Milestone 2](squid_software_design.md#milestone-2-source-storage-and-coordinate-maps).
+
+**Goal:** a new `SquidText` target with indexed, snapshot-able text storage and checked coordinate conversions.
+
+Tasks:
+
+- [ ] add the `SquidText` and `SquidTextTests` targets; `SquidText` depends only on `SquidCore`
+- [ ] shared source document: exact text, URI, format or language identity, and a revision
+- [ ] balanced piece tree with retained chunks and cached UTF-8, UTF-16, and line metrics; immutable snapshots
+- [ ] range reads, line lookup, and atomic range replacement; checked conversions between source locations and LSP UTF-8/UTF-16 positions
+- [ ] line terminators: preserve existing ones; new breaks use the document's first terminator, or LF
+
+Tests and gates:
+
+- [ ] randomized edits against a `String` oracle; snapshots unchanged after later edits
+- [ ] round trips for empty files, CRLF splits, non-ASCII text, and a missing final newline
+- [ ] a benchmark for localized edits on the 1 MiB fixture, recorded for K
+
+## Phase F: Transactions, history, and sessions
+
+Implements [Milestone 3](squid_software_design.md#milestone-3-transactions-history-and-view-state).
+
+**Goal:** a headless editing session in `SquidEditor` with commands, revision-checked transactions, undo, logical selections, and atomic change sets across documents.
+
+Tasks:
+
+- [ ] commands: insert, delete, replace, selection, movement, undo, and redo. Key bindings stay outside Squid
+- [ ] transactions validated against an expected revision: non-overlapping edits apply atomically; invalid ranges and stale revisions are rejected without partial changes
+- [ ] atomic change sets across documents. This replaces the interim `SourceEditGroup` from C and D
+- [ ] undo grouping by command, typing, and composition boundaries; a bounded history budget
+- [ ] selections as anchor and head with affinity, transformed through edits; several independent logical views per document
+- [ ] keep `EditorModel` compatible as a data projection
+
+Tests: command replay gives identical source and history; undo and redo restore exact text; a two-document change set applies and undoes as one, and a stale revision in either document rejects both.
+
+## Phase G: Analysis adapter and presentation
+
+Implements [Milestone 4](squid_software_design.md#milestone-4-synchronization-and-mapped-presentation).
+
+**Goal:** revisioned presentation snapshots with resolved styles and source mappings. Squid stops here, and frontends render.
+
+Open decision to settle first: the analysis invalidation strategy (Known Open Issues).
+
+Tasks:
+
+- [ ] add the `SquidPresentation` and `SquidPresentationTests` targets
+- [ ] an analysis adapter that runs over immutable snapshots: parse, normalize, and resolve styles (A), tagged with the revision
+- [ ] origin maps from presentation runs to source ranges, covering removed delimiters, normalized line endings, and generated content
+- [ ] presentation snapshots: content runs, resolved styles, decorations, and transclusion frames, with transcluded content marked as generated and read-only
+- [ ] revisioned change notifications; late results for older revisions are rejected
+- [ ] start with full parsing in the background, and add incremental work only where measurements in K demand it
+
+Tests: source and presentation round trips for headings, emphasis, links, lists, and code; the cursor boundary in `**hello**`; normalized newlines don't shift positions; stale analysis never replaces current presentation.
+
+## Phase H: Text and code documents
+
+Implements the [planned extension](squid_software_design.md#planned-extension-general-text-and-source-code), steps 1 and 2, and opt-in identity from [Rename and move](squid_software_design.md#rename-and-move).
+
+Tasks:
+
+- [ ] a verbatim text projection and a whole-file `CodeBlock` projection over E's source documents
+- [ ] revision-associated annotation models over source ranges
+- [ ] the opt-in `squid-id:` line comment on the first line, or after a shebang or encoding line. Include a built-in table of comment syntaxes that callers can extend. Insert the marker only on request
+- [ ] index text and code files by `FileKey`, and by ID when the marker exists
+
+Tests: the exact round-trip scenarios listed in the design's extension section; org and Markdown markers inside general text stay verbatim.
+
+## Phase I: Optional LSP analysis
+
+Implements [Milestone 6](squid_software_design.md#milestone-6-add-optional-code-analysis). Optional; schedule it when code analysis is wanted.
+
+Tasks: the `SquidLSP` target with lifecycle, capability negotiation, full and incremental synchronization, cancellation, and restart; symbols, semantic tokens, and diagnostics as revision-bound annotations; tests against deterministic fake servers, plus checks against a configured real server on macOS.
+
+## Phase J: Live index and host integration
+
+Implements [Milestone 7](squid_software_design.md#milestone-7-indexing-references-and-host-integration).
+
+Open decision to settle first: durable recovery storage for unsaved edits (Known Open Issues).
+
+Tasks:
+
+- [ ] sessions feed the index: an edit updates the index incrementally through C's `update`
+- [ ] ID-insertion edits and move plans become transactions and change sets (F), applied through open sessions
+- [ ] host contracts: load and save, dirty state, savepoints, and external source replacement. The caller owns file access and watchers; external changes invalidate revisions
+- [ ] exact-layout excerpts for text and code transclusions
+
+Tests: deleted targets are reported; stale ranges are never used as current targets; save and load preserve source exactly; a concurrent external change is reported and never overwrites unsaved edits.
+
+## Phase K: Performance and delivery gates
+
+Implements [Milestone 8](squid_software_design.md#milestone-8-performance-and-delivery-gates). Runs alongside every phase from E on, with a final gate after J.
+
+Tasks:
+
+- [ ] separate timings for storage, snapshots, parsing, projection, position lookup, and style resolution, using deterministic edit traces and documented hardware
+- [ ] target: a localized edit on the 1 MiB fixture, through to an updated presentation snapshot, well under 16 ms at p95 in release builds
+- [ ] property, replay, Unicode, and concurrency tests maintained; coverage gate kept at 100%
+- [ ] the API compatibility review and release notes for each release
+
+## Decisions to settle along the way
+
+| Decision | Needed by |
+|---|---|
+| Slug algorithm in full | C |
+| GitHub anchor behaviour with ID comments (manual check) | B, before relying on it in C |
+| Analysis invalidation strategy | G |
+| Durable recovery storage | J |
+| Minimum dependency deployment versions | the first phase that adds a dependency |

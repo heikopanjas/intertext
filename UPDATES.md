@@ -4,6 +4,21 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-03 (v0.5.0, 11:24 CET, implementation plan)
+
+- added `Docs/implementation_plan.md` with lettered phases A to K: style resolution,
+  identity parsing, index and links, fragments and transclusion, then source storage,
+  sessions, presentation, text and code documents, optional lsp, live integration, and
+  performance gates
+- each phase lists its design section, dependencies, tasks, and tests; one definition of
+  done covers coverage, lint, docs, versioning, and maintainer review
+- added an interim `SourceEdit` contract so the engine track can emit edits before
+  milestone 3 delivers revision-checked transactions
+- linked the plan from the design doc and `AGENTS.md`
+- rationale: the design says what to build; the plan gives agents an ordered, checkable
+  path through it
+- version remains 0.5.0: documentation only, and `v0.5.0` is not released yet
+
 ### 2026-12-03 (v0.5.0, 11:15 CET, design review fixes)
 
 - worked in the 16 findings of the external design review in `Docs/review_results.md`

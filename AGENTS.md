@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 11:15 CET (v0.5.0)
+**Last updated:** 2026-12-03 11:24 CET (v0.5.0)
 
 <!-- {preamble} -->
 
@@ -366,6 +366,9 @@ Documentation lives next to what it describes: API docs in the source, architect
 - Design documentation: `Docs/squid_software_design.md` is the architecture source of
   truth; update it when an architecture decision or milestone changes, and keep planned
   features clearly marked as not yet implemented
+- Implementation plan: `Docs/implementation_plan.md` orders the work into lettered phases
+  (A to K) with tasks and a shared definition of done. Work the phases in its order, tick
+  tasks off as they land, and update it when the design changes the order or scope
 - README updates: update `README.md` when features, supported formats, requirements, build
   or test commands, or the module layout change
 - Changelog: maintained in `UPDATES.md` (see the `recent-updates` skill)

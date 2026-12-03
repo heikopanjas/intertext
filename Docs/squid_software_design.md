@@ -979,7 +979,7 @@ Squid has two roadmap tracks (decided 2026-12-03):
 - **Engine track:** Phases 1 to 6 below, the document model, parsers, styles, index, and transclusion. None of it needs the editor. It goes first, starting with Phase 4, because typography is the core concern and Milestone 4 needs style resolution.
 - **Editor track:** the milestones in [Shared Editor Implementation Plan](#shared-editor-implementation-plan), which replace Phase 7. They follow the engine track; Milestone 1 (Linux) is postponed. Milestone 7 joins the tracks by connecting the index and transclusion services to live editing sessions and the host.
 
-Each phase states its status as of 2026-12-03.
+Each phase states its status as of 2026-12-03. The actionable order, tasks, and done criteria for both tracks are in [implementation_plan.md](implementation_plan.md).
 
 ### Phase 1: Core model
 
