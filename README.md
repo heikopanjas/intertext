@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.18.0). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.19.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may
@@ -48,7 +48,9 @@ the parser, decide its font, size, weight, and spacing.
 - **Style resolution.** A `Theme` of user rules resolves a complete, platform-neutral text
   and block style for every block and inline. Rules set only the properties they name;
   text properties inherit, the innermost rule wins, and frontends map the resolved values
-  onto their own text stack.
+  onto their own text stack. Text styles carry figures (lining or old-style) and ligatures; block
+  styles carry alignment and hyphenation. `System`, `System Serif`, and `System Mono` name the
+  platform's system designs.
 - **Cross-document links.** A `Workspace` parses, normalizes, and indexes files across named
   roots. Links resolve by path, `id:`, and anchor (Markdown slugs; org titles, custom IDs, and
   named blocks), with backlinks and a broken-link report. The index updates incrementally,

@@ -6,19 +6,25 @@ public struct TextStyleOverrides: Sendable, Equatable {
     public var fontWeight: FontWeight?
     public var lineHeight: LineHeight?
     public var tracking: Double?
+    public var numberStyle: NumberStyle?
+    public var ligatures: Bool?
 
     public init(
         fontFamily: String? = nil,
         fontSize: Double? = nil,
         fontWeight: FontWeight? = nil,
         lineHeight: LineHeight? = nil,
-        tracking: Double? = nil
+        tracking: Double? = nil,
+        numberStyle: NumberStyle? = nil,
+        ligatures: Bool? = nil
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
         self.fontWeight = fontWeight
         self.lineHeight = lineHeight
         self.tracking = tracking
+        self.numberStyle = numberStyle
+        self.ligatures = ligatures
     }
 
     /// Returns `base` with every property this value sets replaced.
@@ -30,7 +36,9 @@ public struct TextStyleOverrides: Sendable, Equatable {
             fontSize: self.fontSize ?? base.fontSize,
             fontWeight: self.fontWeight ?? base.fontWeight,
             lineHeight: self.lineHeight ?? base.lineHeight,
-            tracking: self.tracking ?? base.tracking
+            tracking: self.tracking ?? base.tracking,
+            numberStyle: self.numberStyle ?? base.numberStyle,
+            ligatures: self.ligatures ?? base.ligatures
         )
     }
 
@@ -43,7 +51,9 @@ public struct TextStyleOverrides: Sendable, Equatable {
             fontSize: later.fontSize ?? self.fontSize,
             fontWeight: later.fontWeight ?? self.fontWeight,
             lineHeight: later.lineHeight ?? self.lineHeight,
-            tracking: later.tracking ?? self.tracking
+            tracking: later.tracking ?? self.tracking,
+            numberStyle: later.numberStyle ?? self.numberStyle,
+            ligatures: later.ligatures ?? self.ligatures
         )
     }
 }

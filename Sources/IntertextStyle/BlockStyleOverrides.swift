@@ -7,12 +7,23 @@ public struct BlockStyleOverrides: Sendable, Equatable {
     public var marginAfter: Double?
     public var indent: Double?
     public var transclusionDisplay: TransclusionDisplayMode?
+    public var alignment: TextAlignment?
+    public var hyphenation: Bool?
 
-    public init(marginBefore: Double? = nil, marginAfter: Double? = nil, indent: Double? = nil, transclusionDisplay: TransclusionDisplayMode? = nil) {
+    public init(
+        marginBefore: Double? = nil,
+        marginAfter: Double? = nil,
+        indent: Double? = nil,
+        transclusionDisplay: TransclusionDisplayMode? = nil,
+        alignment: TextAlignment? = nil,
+        hyphenation: Bool? = nil
+    ) {
         self.marginBefore = marginBefore
         self.marginAfter = marginAfter
         self.indent = indent
         self.transclusionDisplay = transclusionDisplay
+        self.alignment = alignment
+        self.hyphenation = hyphenation
     }
 
     /// Returns `base` with every property this value sets replaced.
@@ -23,7 +34,9 @@ public struct BlockStyleOverrides: Sendable, Equatable {
             marginBefore: self.marginBefore ?? base.marginBefore,
             marginAfter: self.marginAfter ?? base.marginAfter,
             indent: self.indent ?? base.indent,
-            transclusionDisplay: self.transclusionDisplay ?? base.transclusionDisplay
+            transclusionDisplay: self.transclusionDisplay ?? base.transclusionDisplay,
+            alignment: self.alignment ?? base.alignment,
+            hyphenation: self.hyphenation ?? base.hyphenation
         )
     }
 
@@ -35,7 +48,9 @@ public struct BlockStyleOverrides: Sendable, Equatable {
             marginBefore: later.marginBefore ?? self.marginBefore,
             marginAfter: later.marginAfter ?? self.marginAfter,
             indent: later.indent ?? self.indent,
-            transclusionDisplay: later.transclusionDisplay ?? self.transclusionDisplay
+            transclusionDisplay: later.transclusionDisplay ?? self.transclusionDisplay,
+            alignment: later.alignment ?? self.alignment,
+            hyphenation: later.hyphenation ?? self.hyphenation
         )
     }
 }

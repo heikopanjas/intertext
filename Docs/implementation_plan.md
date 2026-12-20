@@ -350,12 +350,14 @@ Extends Phase A's style resolution. Version 0.19.0.
 
 Tasks:
 
-- [ ] `IntertextStyle`: `NumberStyle` (`.lining`, `.oldStyle`) and `ligatures: Bool` on `TextStyle` and `TextStyleOverrides`. Both inherit like the other text properties. Built-in default: `.lining`, `true`
-- [ ] `IntertextStyle`: `TextAlignment` (`.natural`, `.justified`) and `hyphenation: Bool` on `BlockStyle` and `BlockStyleOverrides`. They don't inherit, like the other block properties. Built-in default: `.natural`, `false`
-- [ ] `IntertextStyle`: document reserved family names in `TextStyle`'s DocC comment: `System` (default), `System Serif`, and `System Mono` name the platform's system designs, which frontends map themselves
-- [ ] extend `merging(_:)` and `applied(to:)`; update `StyledDocument` and `PresentationRun` tests
+- [x] `IntertextStyle`: `NumberStyle` (`.lining`, `.oldStyle`) and `ligatures: Bool` on `TextStyle` and `TextStyleOverrides`. Both inherit like the other text properties. Built-in default: `.lining`, `true`
+- [x] `IntertextStyle`: `TextAlignment` (`.natural`, `.justified`) and `hyphenation: Bool` on `BlockStyle` and `BlockStyleOverrides`. They don't inherit, like the other block properties. Built-in default: `.natural`, `false`
+- [x] `IntertextStyle`: document reserved family names in `TextStyle`'s DocC comment: `System` (default), `System Serif`, and `System Mono` name the platform's system designs, which frontends map themselves
+- [x] extend `merging(_:)` and `applied(to:)`; update `StyledDocument` and `PresentationRun` tests
 
 Tests: a theme rule on `.codeBlock` that turns ligatures off wins over a document rule that turns them on; a paragraph inside a list item does not inherit the list's alignment; existing themes resolve to the same values as before for every old property.
+
+Status: **done in v0.19.0** (2026-12-20). `NumberStyle` (`.lining`, `.oldStyle`) and `ligatures` are text properties on `TextStyle` and `TextStyleOverrides` and inherit like family and size; built-in default `.lining`, `true`. `TextAlignment` (`.natural`, `.justified`) and `hyphenation` are block properties on `BlockStyle` and `BlockStyleOverrides` and, like margins, never inherit; default `.natural`, `false`. Both initializers take the new values with defaults, so existing themes and callers resolve as before. `TextStyle`'s DocC comment names the reserved families `System`, `System Serif`, and `System Mono`. Presentation runs and blocks carry the new values unchanged. 253 source files, 3567 regions, 8423 lines, all at 100% coverage.
 
 ## Decisions to settle along the way
 

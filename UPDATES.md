@@ -4,6 +4,22 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.19.0, 19:39 CET, phase n typography properties)
+
+- implemented phase n: `NumberStyle` (lining or old-style figures) and `ligatures` on
+  `TextStyle` and `TextStyleOverrides`, inherited like the other text properties, defaults
+  lining and on
+- `TextAlignment` (natural or justified) and `hyphenation` on `BlockStyle` and
+  `BlockStyleOverrides`, not inherited, defaults natural and off
+- `TextStyle` documents the reserved family names `System`, `System Serif`, and `System Mono`
+- every new parameter has a default, so existing themes resolve to the same values; tests
+  cover a code block rule turning ligatures off under a document rule, a paragraph in a list
+  not inheriting the list's alignment, and presentation runs carrying the new values
+- rationale: frontends need figures, ligatures, alignment, and hyphenation per selector, such
+  as hyphenated body text with old-style figures and code without ligatures
+- coverage stays at 100% (253 source files, 3567 regions, 8423 lines)
+- version bump: 0.18.0 to 0.19.0 (MINOR - new public api before 1.0)
+
 ### 2026-12-20 (v0.18.0, 18:03 CET, phase m file tags and plain text)
 
 - implemented phase m: `Metadata.tags` merges the tags of every org `#+FILETAGS:` line in

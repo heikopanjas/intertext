@@ -1098,7 +1098,7 @@ Status: done for every construct the parsers handle. Source spans survive on blo
 
 ### Phase 4: Style engine
 
-Status: implemented in v0.6.0. `Theme.resolve(_:)` produces a `StyledDocument` that mirrors the `Document` node for node and holds styles only; callers walk both trees together. `.orgTodoKeyword` and `.orgPropertyDrawer` have no document node yet, so no rule can match them.
+Status: implemented in v0.6.0; since v0.19.0 text styles also carry `numberStyle` and `ligatures`, which inherit, and block styles `alignment` and `hyphenation`, which don't (see [Phase N](implementation_plan.md#phase-n-typography-properties)). `Theme.resolve(_:)` produces a `StyledDocument` that mirrors the `Document` node for node and holds styles only; callers walk both trees together. `.orgTodoKeyword` and `.orgPropertyDrawer` have no document node yet, so no rule can match them.
 
 - style selectors
 - text styles
