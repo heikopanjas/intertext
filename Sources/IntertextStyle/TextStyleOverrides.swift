@@ -8,6 +8,9 @@ public struct TextStyleOverrides: Sendable, Equatable {
     public var tracking: Double?
     public var numberStyle: NumberStyle?
     public var ligatures: Bool?
+    public var italic: Bool?
+    public var underline: Bool?
+    public var strikethrough: Bool?
 
     public init(
         fontFamily: String? = nil,
@@ -16,7 +19,10 @@ public struct TextStyleOverrides: Sendable, Equatable {
         lineHeight: LineHeight? = nil,
         tracking: Double? = nil,
         numberStyle: NumberStyle? = nil,
-        ligatures: Bool? = nil
+        ligatures: Bool? = nil,
+        italic: Bool? = nil,
+        underline: Bool? = nil,
+        strikethrough: Bool? = nil
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -25,6 +31,9 @@ public struct TextStyleOverrides: Sendable, Equatable {
         self.tracking = tracking
         self.numberStyle = numberStyle
         self.ligatures = ligatures
+        self.italic = italic
+        self.underline = underline
+        self.strikethrough = strikethrough
     }
 
     /// Returns `base` with every property this value sets replaced.
@@ -38,7 +47,10 @@ public struct TextStyleOverrides: Sendable, Equatable {
             lineHeight: self.lineHeight ?? base.lineHeight,
             tracking: self.tracking ?? base.tracking,
             numberStyle: self.numberStyle ?? base.numberStyle,
-            ligatures: self.ligatures ?? base.ligatures
+            ligatures: self.ligatures ?? base.ligatures,
+            italic: self.italic ?? base.italic,
+            underline: self.underline ?? base.underline,
+            strikethrough: self.strikethrough ?? base.strikethrough
         )
     }
 
@@ -53,7 +65,10 @@ public struct TextStyleOverrides: Sendable, Equatable {
             lineHeight: later.lineHeight ?? self.lineHeight,
             tracking: later.tracking ?? self.tracking,
             numberStyle: later.numberStyle ?? self.numberStyle,
-            ligatures: later.ligatures ?? self.ligatures
+            ligatures: later.ligatures ?? self.ligatures,
+            italic: later.italic ?? self.italic,
+            underline: later.underline ?? self.underline,
+            strikethrough: later.strikethrough ?? self.strikethrough
         )
     }
 }

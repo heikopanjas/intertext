@@ -4,6 +4,19 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.20.0, 23:34 CET, phase o emphasis properties)
+
+- implemented phase o: `italic`, `underline`, and `strikethrough` on `TextStyle` and
+  `TextStyleOverrides`, inherited like the other text properties, off by default
+- rationale: themes could select emphasis, underline, and strikethrough but had no property to
+  set, so frontends couldn't tell an org `/italic/` paragraph from plain text; found in
+  internote, whose notes showed `/.../` without italics
+- every new parameter has a default, so existing themes resolve to the same values; tests
+  cover nested emphasis keeping italic, rules turning a property off again, and org runs
+  carrying the three properties
+- coverage stays at 100% (253 source files, 3573 regions, 8441 lines)
+- version bump: 0.19.0 to 0.20.0 (MINOR - new public api before 1.0)
+
 ### 2026-12-20 (v0.19.0, 19:39 CET, phase n typography properties)
 
 - implemented phase n: `NumberStyle` (lining or old-style figures) and `ligatures` on

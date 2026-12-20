@@ -359,6 +359,21 @@ Tests: a theme rule on `.codeBlock` that turns ligatures off wins over a documen
 
 Status: **done in v0.19.0** (2026-12-20). `NumberStyle` (`.lining`, `.oldStyle`) and `ligatures` are text properties on `TextStyle` and `TextStyleOverrides` and inherit like family and size; built-in default `.lining`, `true`. `TextAlignment` (`.natural`, `.justified`) and `hyphenation` are block properties on `BlockStyle` and `BlockStyleOverrides` and, like margins, never inherit; default `.natural`, `false`. Both initializers take the new values with defaults, so existing themes and callers resolve as before. `TextStyle`'s DocC comment names the reserved families `System`, `System Serif`, and `System Mono`. Presentation runs and blocks carry the new values unchanged. 253 source files, 3567 regions, 8423 lines, all at 100% coverage.
 
+## Phase O: Emphasis properties
+
+Extends Phase N. Version 0.20.0.
+
+Themes can select `.emphasis`, `.underline`, and `.strikethrough`, but `TextStyle` has no property they could set, so frontends can't tell emphasized text from plain text: an org `/italic/` paragraph presents like any other.
+
+Tasks:
+
+- [x] `IntertextStyle`: `italic`, `underline`, and `strikethrough` (`Bool`) on `TextStyle` and `TextStyleOverrides`. They inherit like the other text properties, so nested emphasis keeps them. Built-in default: off
+- [x] extend `merging(_:)` and `applied(to:)`; test style resolution and presentation runs
+
+Tests: with rules for the three selectors, `/a *b* c/ _d_ +e+` in org presents `a `, `b`, and ` c` italic, `d` underlined, and `e` struck through; a strong span inside emphasis stays italic; a rule can turn italic off again; themes without these rules resolve as before.
+
+Status: **done in v0.20.0** (2026-12-20). `TextStyle` and `TextStyleOverrides` carry `italic`, `underline`, and `strikethrough`, inherited, off by default; every new initializer parameter has a default, so existing themes and callers resolve unchanged. Presentation runs carry them like every other text property. 253 source files, 3573 regions, 8441 lines, all at 100% coverage.
+
 ## Decisions to settle along the way
 
 | Decision | Needed by |
