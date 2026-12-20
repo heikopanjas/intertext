@@ -1,6 +1,6 @@
-# Squid Implementation Plan
+# Intertext Implementation Plan
 
-Created 2026-12-03 at v0.5.0. This plan turns [squid_software_design.md](squid_software_design.md) into ordered, actionable phases. The design stays the source of truth for *what* to build. This plan says *in which order* and *when a phase is done*. When the two disagree, fix the design first, then this plan.
+Created 2026-12-03 at v0.5.0. This plan turns [intertext_software_design.md](intertext_software_design.md) into ordered, actionable phases. The design stays the source of truth for *what* to build. This plan says *in which order* and *when a phase is done*. When the two disagree, fix the design first, then this plan.
 
 Phases are lettered so they don't clash with the design's numbered Phases (engine track) and Milestones (editor track). Each phase names the design section it implements.
 
@@ -41,8 +41,8 @@ Load `swift-coding-conventions` and `swift-testing-pro` before writing Swift, an
 
 The engine track emits edits (ID insertions, link creation, move plans) before Phase F delivers revisions and transactions. Until then:
 
-- [x] add `SourceEdit` to `SquidCore`: a UTF-8 byte range plus replacement text, made against one exact source text (v0.8.0)
-- [x] edits for several files that belong together: `FileEdit`, `LinkUpdate`, and `MovePlan` in `SquidWorkspace` carry them with their reasons instead of a separate `SourceEditGroup`; informational until F makes them atomic
+- [x] add `SourceEdit` to `IntertextCore`: a UTF-8 byte range plus replacement text, made against one exact source text (v0.8.0)
+- [x] edits for several files that belong together: `FileEdit`, `LinkUpdate`, and `MovePlan` in `IntertextWorkspace` carry them with their reasons instead of a separate `SourceEditGroup`; informational until F makes them atomic
 - [x] document that a caller must apply an edit to the exact text it was computed from, or recompute it
 
 Phase F replaces this contract with revision-checked transactions and atomic change sets, keeping `SourceEdit` as the payload.
@@ -51,13 +51,13 @@ Phase F replaces this contract with revision-checked transactions and atomic cha
 
 ## Phase A: Style resolution
 
-Implements design Phase 4 and [Resolving overlapping rules](squid_software_design.md#resolving-overlapping-rules-decided-2026-12-03).
+Implements design Phase 4 and [Resolving overlapping rules](intertext_software_design.md#resolving-overlapping-rules-decided-2026-12-03).
 
 **Goal:** given a `Document` and a theme, produce a complete, platform-neutral resolved style for every block and inline run.
 
 Tasks:
 
-- [x] split rule-side and resolved types in `SquidStyle`: `TextStyleOverrides` and `BlockStyleOverrides` with every property optional; `TextStyle` and `BlockStyle` become the complete resolved values
+- [x] split rule-side and resolved types in `IntertextStyle`: `TextStyleOverrides` and `BlockStyleOverrides` with every property optional; `TextStyle` and `BlockStyle` become the complete resolved values
 - [x] move paragraph spacing out of `TextStyle`; it duplicates `BlockStyle.marginBefore`/`marginAfter`, and block properties don't inherit
 - [x] add built-in defaults so every property always has a value
 - [x] add `Theme`, an ordered list of `StyleRule`s. At construction, merge rules with the same selector in declaration order, so the later rule wins and lookup is O(1) per selector
@@ -76,13 +76,13 @@ Status: **done in v0.6.0** (2026-12-03). The styled tree holds styles only and m
 
 ## Phase B: Metadata and identity parsing
 
-Implements the parser prerequisites in design Phase 5: [Document identity](squid_software_design.md#document-identity), [Heading identity](squid_software_design.md#heading-identity), [Markdown Scope](squid_software_design.md#markdown-scope).
+Implements the parser prerequisites in design Phase 5: [Document identity](intertext_software_design.md#document-identity), [Heading identity](intertext_software_design.md#heading-identity), [Markdown Scope](intertext_software_design.md#markdown-scope).
 
 **Goal:** both parsers read every identity and metadata carrier byte-exactly, and `Normalizer` fills `Document.metadata`, a document ID, and `Heading.id`.
 
 Tasks, shared:
 
-- [x] add ID validation in `SquidCore` at `package` access: non-empty, printable, no whitespace, `[`, `]`, `<`, `>`, or `-->`
+- [x] add ID validation in `IntertextCore` at `package` access: non-empty, printable, no whitespace, `[`, `]`, `<`, `>`, or `-->`
 - [x] add `Document.id: String?` and `Heading.id: String?`
 - [x] diagnostics: error for a present but unusable ID (invalid characters, non-scalar value, repeated key or property); a note for front matter left out of `metadata`
 
@@ -91,7 +91,7 @@ Tasks, org:
 - [x] file-level property drawer before the first heading, and `#+KEY: value` keywords, filling `metadata`. `:ID:` becomes `Document.id`
 - [x] heading planning lines (`SCHEDULED:`, `DEADLINE:`, `CLOSED:`), kept raw in the syntax tree, so the drawer after them is found
 - [x] heading property drawers. `:ID:` becomes `Heading.id`; `CUSTOM_ID` is kept for anchors in C
-- [x] affiliated keywords `#+NAME:` and `#+ATTR_SQUID:`, attached to the following element in the syntax tree. Normalization of fragment IDs waits for D
+- [x] affiliated keywords `#+NAME:` and `#+ATTR_INTERTEXT:`, attached to the following element in the syntax tree. Normalization of fragment IDs waits for D
 
 Tasks, Markdown:
 
@@ -110,16 +110,16 @@ Status: **done in v0.7.0** (2026-12-03), except the manual GitHub check, which n
 
 ## Phase C: Index and link resolution
 
-Implements design Phase 5: [Workspace roots](squid_software_design.md#workspace-roots), [Link syntax and resolution](squid_software_design.md#link-syntax-and-resolution), [Link model](squid_software_design.md#link-model), [Document index](squid_software_design.md#document-index), [Rename and move](squid_software_design.md#rename-and-move).
+Implements design Phase 5: [Workspace roots](intertext_software_design.md#workspace-roots), [Link syntax and resolution](intertext_software_design.md#link-syntax-and-resolution), [Link model](intertext_software_design.md#link-model), [Document index](intertext_software_design.md#document-index), [Rename and move](intertext_software_design.md#rename-and-move).
 
-**Goal:** an incrementally updated index over workspace roots that resolves every link form and plans moves. This is a breaking API change to `SquidIndex` and `SquidReferences`.
+**Goal:** an incrementally updated index over workspace roots that resolves every link form and plans moves. This is a breaking API change to `IntertextIndex` and `IntertextReferences`.
 
 Tasks, model:
 
-- [x] add `FileKey`, `DocumentRef`, `AddressKey`, `LinkKind`, and `UnresolvedReason` to `SquidIndex`; `LinkAddress` and `Anchor` went to `SquidCore` instead, because the `Normalizer` produces them (decided 2026-12-03)
+- [x] add `FileKey`, `DocumentRef`, `AddressKey`, `LinkKind`, and `UnresolvedReason` to `IntertextIndex`; `LinkAddress` and `Anchor` went to `IntertextCore` instead, because the `Normalizer` produces them (decided 2026-12-03)
 - [x] reshape `LinkTarget` (drop `path`; add `section`, `anchor`, `fragment`; use `DocumentRef`) and `DocumentLink` (`FileKey` source, address, required spans)
-- [x] move `HeadingID` and `FragmentID` from `SquidReferences` to `SquidIndex`; delete `ReferenceTarget`
-- [x] add `Link.destinationSpan` in `SquidCore`, filled by `Normalizer` from the syntax trees
+- [x] move `HeadingID` and `FragmentID` from `IntertextReferences` to `IntertextIndex`; delete `ReferenceTarget`
+- [x] add `Link.destinationSpan` in `IntertextCore`, filled by `Normalizer` from the syntax trees
 
 Tasks, resolution:
 
@@ -132,7 +132,7 @@ Tasks, index:
 
 - [x] `DocumentIndex` with `files`, `filesByID`, `linksBySource`, `linksByTarget`, and `linksByAddress`
 - [x] `update(file:document:)` and `remove(file:)`: replace the file's links, then re-resolve exactly the links whose address keys changed. Duplicate IDs resolve as `ambiguousID`, and removing a duplicate restores the links
-- [x] emit an ID-insertion `SourceEdit` for a document without an ID, and none for an unusable one; done by the new `SquidWorkspace` target, which owns all format-specific edits (decided 2026-12-03)
+- [x] emit an ID-insertion `SourceEdit` for a document without an ID, and none for an unusable one; done by the new `IntertextWorkspace` target, which owns all format-specific edits (decided 2026-12-03)
 - [x] `Workspace.planMove(from:to:)`: path rewrites, the moved file's own relative links, `id:` conversions where a path can't follow with their ID insertions collected per file, a reason per update, and each link's result if its edit is skipped. Anchored links across roots get `anchorCannotFollow` until D can insert heading IDs
 
 Tests:
@@ -141,26 +141,26 @@ Tests:
 - [x] property test: any sequence of `update`/`remove` calls gives the same index as a full rebuild from the final files. This is the main guard for incremental correctness
 - [x] duplicate-ID add and remove, cross-root moves, a declined rewrite resolving to a different file, and `outsideRoot`
 
-Status: **done in v0.8.0** (2026-12-03). The interim `SourceEdit` contract landed in `SquidCore`; multi-file grouping lives in `MovePlan` and `FileEdit` in `SquidWorkspace` instead of a `SourceEditGroup`. 129 source files, 1665 regions, 4133 lines, all at 100% coverage.
+Status: **done in v0.8.0** (2026-12-03). The interim `SourceEdit` contract landed in `IntertextCore`; multi-file grouping lives in `MovePlan` and `FileEdit` in `IntertextWorkspace` instead of a `SourceEditGroup`. 129 source files, 1665 regions, 4133 lines, all at 100% coverage.
 
 ## Phase D: Fragments and transclusion
 
-Implements design Phase 6: [Referenceable Fragments and Transclusion](squid_software_design.md#referenceable-fragments-and-transclusion).
+Implements design Phase 6: [Referenceable Fragments and Transclusion](intertext_software_design.md#referenceable-fragments-and-transclusion).
 
 **Goal:** paragraphs, lists, list items, and code blocks can carry IDs, and transclusions resolve and expand live.
 
 Tasks, fragments:
 
 - [x] add `id: String?` to `Paragraph`, `ListBlock`, `ListItem`, and `CodeBlock`
-- [x] org: `#+ATTR_SQUID: :id` on paragraphs, lists, and source blocks (parsed in B) becomes the block's `id`
+- [x] org: `#+ATTR_INTERTEXT: :id` on paragraphs, lists, and source blocks (parsed in B) becomes the block's `id`
 - [x] Markdown: a comment inside paragraph text identifies the paragraph; inside a list item's own text, the whole item; on its own line directly above a block, that block. `Normalizer` removes it from content
 - [x] index fragment IDs in the shared namespace; resolve `id:` links to fragments and `#+NAME:` anchors to blocks
 
 Tasks, transclusion:
 
 - [x] rename `QuotedReference` to `Transclusion`, `QuoteDisplayMode` to `TransclusionDisplayMode`, and `EditorModel.quotedReferences` to `transclusions`; add `TransclusionSelection`
-- [x] add a core-level `Block.transclusion(TransclusionBlock)` case holding the link and options, so `SquidCore` doesn't depend on `SquidReferences`; `TransclusionDisplayMode` and `TransclusionSelection` moved to `SquidCore`
-- [x] parse org `#+TRANSCLUDE:` (with `:only-contents`, `:lines`, `:squid-display`; other options kept raw) and the Markdown link plus `<!-- transclude … -->` paragraph
+- [x] add a core-level `Block.transclusion(TransclusionBlock)` case holding the link and options, so `IntertextCore` doesn't depend on `IntertextReferences`; `TransclusionDisplayMode` and `TransclusionSelection` moved to `IntertextCore`
+- [x] parse org `#+TRANSCLUDE:` (with `:only-contents`, `:lines`, `:intertext-display`; other options kept raw) and the Markdown link plus `<!-- transclude … -->` paragraph
 - [x] add `.transclusion(kind)` to `StyleSelector` and `transclusionDisplay` to `BlockStyle`, integrated with A's resolver (default `.full`)
 - [x] `Workspace.expand` (the workspace is the document provider) applies the fixed order: content, only-contents, lines, re-parse, nested expansion, display mode. Excerpts count grapheme clusters; without a length they keep the first block. It enforces a configurable depth limit and detects cycles by target identity on the expansion path. The caller supplies display modes
 - [x] index transclusions as `LinkKind.transclusion`, so they appear in backlinks
@@ -176,13 +176,13 @@ Status: **done in v0.9.0** (2026-12-03). Parsers gained non-throwing `syntaxTree
 
 ## Phase E: Source storage
 
-Implements [Milestone 2](squid_software_design.md#milestone-2-source-storage-and-coordinate-maps).
+Implements [Milestone 2](intertext_software_design.md#milestone-2-source-storage-and-coordinate-maps).
 
-**Goal:** a new `SquidText` target with indexed, snapshot-able text storage and checked coordinate conversions.
+**Goal:** a new `IntertextText` target with indexed, snapshot-able text storage and checked coordinate conversions.
 
 Tasks:
 
-- [x] add the `SquidText` and `SquidTextTests` targets; `SquidText` depends only on `SquidCore`
+- [x] add the `IntertextText` and `IntertextTextTests` targets; `IntertextText` depends only on `IntertextCore`
 - [x] shared source document: exact text, URI, format or language identity, and a revision
 - [x] balanced piece tree with retained chunks and cached UTF-8, UTF-16, and line metrics; immutable snapshots
 - [x] range reads, line lookup, and atomic range replacement; checked conversions between source locations and LSP UTF-8/UTF-16 positions
@@ -194,9 +194,9 @@ Tests and gates:
 - [x] round trips for empty files, CRLF splits, non-ASCII text, and a missing final newline
 - [x] a benchmark for localized edits on the 1 MiB fixture, recorded for K
 
-Status: **done in v0.10.0** (2026-12-03). `SquidText` keeps chunks of about 2 KiB in a persistent AVL tree; an edit rewrites the chunks next to its range together with the new text, so typing never fragments the tree. `SourceIdentity` and `SourceRevision` live in `SquidCore`. Verbatim text and code projections remain Phase H. 160 source files, 2266 regions, 5449 lines, all at 100% coverage.
+Status: **done in v0.10.0** (2026-12-03). `IntertextText` keeps chunks of about 2 KiB in a persistent AVL tree; an edit rewrites the chunks next to its range together with the new text, so typing never fragments the tree. `SourceIdentity` and `SourceRevision` live in `IntertextCore`. Verbatim text and code projections remain Phase H. 160 source files, 2266 regions, 5449 lines, all at 100% coverage.
 
-Benchmark baseline for K, from `swift run -c release SquidTextBenchmark` on an Apple M3 Max (2026-12-03). Each cell is the median / 95th percentile in microseconds over 2,000 operations; edits type or delete one byte at a cursor in the middle and keep every earlier snapshot alive.
+Benchmark baseline for K, from `swift run -c release IntertextTextBenchmark` on an Apple M3 Max (2026-12-03). Each cell is the median / 95th percentile in microseconds over 2,000 operations; edits type or delete one byte at a cursor in the middle and keep every earlier snapshot alive.
 
 | Fixture | Load (ms) | Insert | Delete | Line lookup | Offset to UTF-16 | UTF-16 to offset |
 |---|---|---|---|---|---|---|
@@ -211,13 +211,13 @@ Most of an edit's cost is rescanning the rewritten chunks; the tree depth adds l
 
 ## Phase F: Transactions, history, and sessions
 
-Implements [Milestone 3](squid_software_design.md#milestone-3-transactions-history-and-view-state).
+Implements [Milestone 3](intertext_software_design.md#milestone-3-transactions-history-and-view-state).
 
-**Goal:** a headless editing session in `SquidEditor` with commands, revision-checked transactions, undo, logical selections, and atomic change sets across documents.
+**Goal:** a headless editing session in `IntertextEditor` with commands, revision-checked transactions, undo, logical selections, and atomic change sets across documents.
 
 Tasks:
 
-- [x] commands: insert, delete, replace, selection, movement, undo, and redo. Key bindings stay outside Squid
+- [x] commands: insert, delete, replace, selection, movement, undo, and redo. Key bindings stay outside Intertext
 - [x] transactions validated against an expected revision: non-overlapping edits apply atomically; invalid ranges and stale revisions are rejected without partial changes
 - [x] atomic change sets across documents. This replaces the interim `SourceEditGroup` from C and D
 - [x] undo grouping by command, typing, and composition boundaries; a bounded history budget
@@ -226,19 +226,19 @@ Tasks:
 
 Tests: command replay gives identical source and history; undo and redo restore exact text; a two-document change set applies and undoes as one, and a stale revision in either document rejects both.
 
-Status: **done in v0.11.0** (2026-12-03). `EditingSession` in `SquidEditor` owns the documents, views, and an `EditHistory` with undo and redo stacks per document; a change set's action sits on the stack of every document it changed and undoes only while it is the latest action in each. `[Transaction]` is the change set; `TextReplacement(SourceEdit)` turns the engine's edits into transaction payloads. Caret movement by grapheme cluster lives in `SquidText` (`characterBoundary(after:)` and `(before:)`) and reads a 64-byte window, widening only for longer clusters. Word movement and up and down stay with the frontend for now. 182 source files, 2602 regions, 6126 lines, all at 100% coverage.
+Status: **done in v0.11.0** (2026-12-03). `EditingSession` in `IntertextEditor` owns the documents, views, and an `EditHistory` with undo and redo stacks per document; a change set's action sits on the stack of every document it changed and undoes only while it is the latest action in each. `[Transaction]` is the change set; `TextReplacement(SourceEdit)` turns the engine's edits into transaction payloads. Caret movement by grapheme cluster lives in `IntertextText` (`characterBoundary(after:)` and `(before:)`) and reads a 64-byte window, widening only for longer clusters. Word movement and up and down stay with the frontend for now. 182 source files, 2602 regions, 6126 lines, all at 100% coverage.
 
 ## Phase G: Analysis adapter and presentation
 
-Implements [Milestone 4](squid_software_design.md#milestone-4-synchronization-and-mapped-presentation).
+Implements [Milestone 4](intertext_software_design.md#milestone-4-synchronization-and-mapped-presentation).
 
-**Goal:** revisioned presentation snapshots with resolved styles and source mappings. Squid stops here, and frontends render.
+**Goal:** revisioned presentation snapshots with resolved styles and source mappings. Intertext stops here, and frontends render.
 
 Open decision to settle first: the analysis invalidation strategy (Known Open Issues). Settled 2026-12-03: every revision invalidates the whole document's analysis and is analyzed again in full; a result is shown only when it is newer than the one shown. Incremental analysis waits for K's measurements.
 
 Tasks:
 
-- [x] add the `SquidPresentation` and `SquidPresentationTests` targets
+- [x] add the `IntertextPresentation` and `IntertextPresentationTests` targets
 - [x] an analysis adapter that runs over immutable snapshots: parse, normalize, and resolve styles (A), tagged with the revision
 - [x] origin maps from presentation runs to source ranges, covering removed delimiters, normalized line endings, and generated content
 - [x] presentation snapshots: content runs, resolved styles, decorations, and transclusion frames, with transcluded content marked as generated and read-only
@@ -247,36 +247,36 @@ Tasks:
 
 Tests: source and presentation round trips for headings, emphasis, links, lists, and code; the cursor boundary in `**hello**`; normalized newlines don't shift positions; stale analysis never replaces current presentation.
 
-Status: **done in v0.12.0** (2026-12-03). The normalizer now returns `NormalizationResult.origins`, a `BlockOrigin` tree that mirrors the document like `StyledDocument` does, with `TextOrigin` segments for every text run, inline code, raw text, and code body. `DocumentAnalyzer` turns a `SourceDocument` into a `PresentationSnapshot` of flat `PresentationBlock`s with container paths, styled `PresentationRun`s, and `RunDecoration`s; `sourceOffset(at:affinity:)` and `position(forSource:affinity:)` map both ways. `PresentationTracker` accepts only newer results and reports the changed block ranges as a `PresentationUpdate`. Transcluded content comes from a caller-supplied closure, such as a workspace's expansion, and is generated and unmapped. `SquidPresentation` depends on the parsers and the normalizer as well as `SquidCore`, `SquidText`, and `SquidStyle`, because the analysis adapter lives in it. 199 source files, 2782 regions, 6567 lines, all at 100% coverage.
+Status: **done in v0.12.0** (2026-12-03). The normalizer now returns `NormalizationResult.origins`, a `BlockOrigin` tree that mirrors the document like `StyledDocument` does, with `TextOrigin` segments for every text run, inline code, raw text, and code body. `DocumentAnalyzer` turns a `SourceDocument` into a `PresentationSnapshot` of flat `PresentationBlock`s with container paths, styled `PresentationRun`s, and `RunDecoration`s; `sourceOffset(at:affinity:)` and `position(forSource:affinity:)` map both ways. `PresentationTracker` accepts only newer results and reports the changed block ranges as a `PresentationUpdate`. Transcluded content comes from a caller-supplied closure, such as a workspace's expansion, and is generated and unmapped. `IntertextPresentation` depends on the parsers and the normalizer as well as `IntertextCore`, `IntertextText`, and `IntertextStyle`, because the analysis adapter lives in it. 199 source files, 2782 regions, 6567 lines, all at 100% coverage.
 
-Full analysis of structured Markdown (headings, emphasis, links, lists, code), from `swift run -c release SquidTextBenchmark` on the same Apple M3 Max: 29.0 / 29.4 ms (median / 95th percentile) for 100 KiB and 315.9 / 321.5 ms for 1 MiB, after prose lines began dropping their indentation (27.7 / 28.4 and 299.7 / 302.7 before). K's target of well under 16 ms for a 1 MiB edit needs incremental analysis or a much faster full pass.
+Full analysis of structured Markdown (headings, emphasis, links, lists, code), from `swift run -c release IntertextTextBenchmark` on the same Apple M3 Max: 29.0 / 29.4 ms (median / 95th percentile) for 100 KiB and 315.9 / 321.5 ms for 1 MiB, after prose lines began dropping their indentation (27.7 / 28.4 and 299.7 / 302.7 before). K's target of well under 16 ms for a 1 MiB edit needs incremental analysis or a much faster full pass.
 
 ## Phase H: Text and code documents
 
-Implements the [planned extension](squid_software_design.md#planned-extension-general-text-and-source-code), steps 1 and 2, and opt-in identity from [Rename and move](squid_software_design.md#rename-and-move).
+Implements the [planned extension](intertext_software_design.md#planned-extension-general-text-and-source-code), steps 1 and 2, and opt-in identity from [Rename and move](intertext_software_design.md#rename-and-move).
 
 Tasks:
 
 - [x] a verbatim text projection and a whole-file `CodeBlock` projection over E's source documents
 - [x] revision-associated annotation models over source ranges
-- [x] the opt-in `squid-id:` line comment on the first line, or after a shebang or encoding line. Include a built-in table of comment syntaxes that callers can extend. Insert the marker only on request
+- [x] the opt-in `intertext-id:` line comment on the first line, or after a shebang or encoding line. Include a built-in table of comment syntaxes that callers can extend. Insert the marker only on request
 - [x] index text and code files by `FileKey`, and by ID when the marker exists
 
 Tests: the exact round-trip scenarios listed in the design's extension section; org and Markdown markers inside general text stay verbatim.
 
-Status: **done in v0.13.0** (2026-12-03). `SourceFormat` gained `.text` and `.code`. `Normalizer().normalize(text:)` projects plain text into one `VerbatimBlock` (new `Block.verbatim` case, `.verbatim` style selector and presentation kind), and `normalize(code:language:)` projects code into one whole-file `CodeBlock`. Both keep the source byte for byte, CRLF included, and always produce one block. The new `SquidCode` target holds `LanguageTable` (built-in languages by extension and file name, plain text extensions, extensible by appending), `CommentSyntax` (prefix and optional suffix, so CSS and HTML can carry a marker too), and `CodeHeader`, which reads the marker from the first three lines and builds the edit that inserts one. The annotation models went to `SquidCore`, as the design's module boundaries ask: `SourceAnnotations`, `SymbolOutline`, `TokenClassification`, `AnalysisDiagnostic`, and `AnnotationTracker`, which keeps symbols, tokens, and diagnostics apart and accepts answers for the same or a newer revision. `Workspace` reads text and code files, indexes them by key and by marker ID, never assigns them a provisional ID, and inserts a marker only for `createLink` or a move plan. `DocumentAnalyzer` presents both. 217 source files, 2956 regions, 6999 lines, all at 100% coverage.
+Status: **done in v0.13.0** (2026-12-03). `SourceFormat` gained `.text` and `.code`. `Normalizer().normalize(text:)` projects plain text into one `VerbatimBlock` (new `Block.verbatim` case, `.verbatim` style selector and presentation kind), and `normalize(code:language:)` projects code into one whole-file `CodeBlock`. Both keep the source byte for byte, CRLF included, and always produce one block. The new `IntertextCode` target holds `LanguageTable` (built-in languages by extension and file name, plain text extensions, extensible by appending), `CommentSyntax` (prefix and optional suffix, so CSS and HTML can carry a marker too), and `CodeHeader`, which reads the marker from the first three lines and builds the edit that inserts one. The annotation models went to `IntertextCore`, as the design's module boundaries ask: `SourceAnnotations`, `SymbolOutline`, `TokenClassification`, `AnalysisDiagnostic`, and `AnnotationTracker`, which keeps symbols, tokens, and diagnostics apart and accepts answers for the same or a newer revision. `Workspace` reads text and code files, indexes them by key and by marker ID, never assigns them a provisional ID, and inserts a marker only for `createLink` or a move plan. `DocumentAnalyzer` presents both. 217 source files, 2956 regions, 6999 lines, all at 100% coverage.
 
 ## Phase I: Optional LSP analysis
 
-Implements [Milestone 6](squid_software_design.md#milestone-6-add-optional-code-analysis). Optional; schedule it when code analysis is wanted.
+Implements [Milestone 6](intertext_software_design.md#milestone-6-add-optional-code-analysis). Optional; schedule it when code analysis is wanted.
 
-Tasks: the `SquidLSP` target with lifecycle, capability negotiation, full and incremental synchronization, cancellation, and restart; symbols, semantic tokens, and diagnostics as revision-bound annotations; tests against deterministic fake servers, plus checks against a configured real server on macOS.
+Tasks: the `IntertextLSP` target with lifecycle, capability negotiation, full and incremental synchronization, cancellation, and restart; symbols, semantic tokens, and diagnostics as revision-bound annotations; tests against deterministic fake servers, plus checks against a configured real server on macOS.
 
 ## Phase J: Live index and host integration
 
-Implements [Milestone 7](squid_software_design.md#milestone-7-indexing-references-and-host-integration).
+Implements [Milestone 7](intertext_software_design.md#milestone-7-indexing-references-and-host-integration).
 
-Open decision to settle first: durable recovery storage for unsaved edits (Known Open Issues). Settled 2026-12-03: Squid exposes a `Codable` recovery journal per open document (the base text's digest plus the edits since) and restores from it; the host decides where and when to persist it. Squid still never writes files.
+Open decision to settle first: durable recovery storage for unsaved edits (Known Open Issues). Settled 2026-12-03: Intertext exposes a `Codable` recovery journal per open document (the base text's digest plus the edits since) and restores from it; the host decides where and when to persist it. Intertext still never writes files.
 
 Tasks:
 
@@ -287,11 +287,11 @@ Tasks:
 
 Tests: deleted targets are reported; stale ranges are never used as current targets; save and load preserve source exactly; a concurrent external change is reported and never overwrites unsaved edits.
 
-Status: **done in v0.14.0** (2026-12-03). The new `SquidHost` target holds `LiveWorkspace`, which keeps a `Workspace` and an `EditingSession` together and maps URLs to `FileKey`s through named `WorkspaceRoot`s, the most specific first. Edits through it are journaled and wait in `pendingIndexUpdates` until `updateIndex()` reparses those documents, so the host decides when indexing runs. `changeSet(for:)` turns workspace edits into one `Transaction` per open document, at the revision the workspace indexed, and one `ClosedFileEdit` per closed file, at the disk version it indexed; a document edited since rejects its transaction as stale. The host reports disk content with `fileChanged(at:text:version:)` and `fileRemoved(at:)`, using its own `DiskVersion` tokens: a closed file is indexed, a clean open document reloads one minimal change, and a dirty one keeps its edits and gets a `DiskConflict` that `resolveConflict(in:keepingEdits:)` settles. `saveRequest(for:)` and `didSave(_:version:)` move the savepoint; `isDirty` compares with the saved text, so undoing back to it is clean. `RecoveryJournal` is `Codable`, verified by a SHA-256 digest of its base, and replayed by `open(_:text:version:recovering:)` as one undoable change. Code and plain text excerpts now keep whole lines. Also fixed: a presentation no longer expands transclusions inside transcluded content, which could recurse without end. 233 source files, 3125 regions, 7400 lines, all at 100% coverage.
+Status: **done in v0.14.0** (2026-12-03). The new `IntertextHost` target holds `LiveWorkspace`, which keeps a `Workspace` and an `EditingSession` together and maps URLs to `FileKey`s through named `WorkspaceRoot`s, the most specific first. Edits through it are journaled and wait in `pendingIndexUpdates` until `updateIndex()` reparses those documents, so the host decides when indexing runs. `changeSet(for:)` turns workspace edits into one `Transaction` per open document, at the revision the workspace indexed, and one `ClosedFileEdit` per closed file, at the disk version it indexed; a document edited since rejects its transaction as stale. The host reports disk content with `fileChanged(at:text:version:)` and `fileRemoved(at:)`, using its own `DiskVersion` tokens: a closed file is indexed, a clean open document reloads one minimal change, and a dirty one keeps its edits and gets a `DiskConflict` that `resolveConflict(in:keepingEdits:)` settles. `saveRequest(for:)` and `didSave(_:version:)` move the savepoint; `isDirty` compares with the saved text, so undoing back to it is clean. `RecoveryJournal` is `Codable`, verified by a SHA-256 digest of its base, and replayed by `open(_:text:version:recovering:)` as one undoable change. Code and plain text excerpts now keep whole lines. Also fixed: a presentation no longer expands transclusions inside transcluded content, which could recurse without end. 233 source files, 3125 regions, 7400 lines, all at 100% coverage.
 
 ## Phase K: Performance and delivery gates
 
-Implements [Milestone 8](squid_software_design.md#milestone-8-performance-and-delivery-gates). Runs alongside every phase from E on, with a final gate after J.
+Implements [Milestone 8](intertext_software_design.md#milestone-8-performance-and-delivery-gates). Runs alongside every phase from E on, with a final gate after J.
 
 Tasks:
 

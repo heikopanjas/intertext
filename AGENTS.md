@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-03 21:52 CET (v0.15.0)
+**Last updated:** 2026-12-20 15:56 CET (v0.16.0)
 
 <!-- {preamble} -->
 
@@ -14,20 +14,20 @@ Run `/init-session` at the beginning of each new session, OR read this entire fi
 
 ## Mission Statement
 
-Squid is a Swift 6 structured-document engine for org-mode and Markdown. It transforms
+Intertext is a Swift 6 structured-document engine for org-mode and Markdown. It transforms
 source documents into a loss-preserving syntax tree and a normalized semantic document model
 that can power a highly customizable, typography-aware editor. It is not a Markdown editor,
 an org-mode clone, or a graph-note app — its differentiators are source fidelity, precise
 typography as user-controlled style rules (not parser-hardcoded), cross-document linking, and
-referenceable fragments that other documents can transclude. See `Docs/squid_software_design.md` for the full design.
+referenceable fragments that other documents can transclude. See `Docs/intertext_software_design.md` for the full design.
 
 The planned engine extension supports verbatim general text and standalone source code with
 optional LSP analysis. These capabilities are architecture targets, not yet implemented.
 
-Squid is headless: it contains no terminal or graphical user interface (decided
+Intertext is headless: it contains no terminal or graphical user interface (decided
 2026-12-03). Editors built on it ("frontends") live outside this repository and own input,
-layout, and rendering, so Squid never has to choose a GUI toolkit. The staged
-implementation plan in `Docs/squid_software_design.md` uses Swift as the proposed default
+layout, and rendering, so Intertext never has to choose a GUI toolkit. The staged
+implementation plan in `Docs/intertext_software_design.md` uses Swift as the proposed default
 and delivers a headless editing engine, starting with Milestone 2.
 
 For resuming the editor/platform/IPC work, read
@@ -44,14 +44,18 @@ Windows, and transport findings are kept for when that postponed work resumes.
   because the typography requirements may not be met easily on other platforms' text
   stacks; they must be proven on macOS first. Dropping the frontends did not reopen this.
   All targets use only the Swift standard library and Foundation; AppKit, TextKit, and
-  Core Text never appear in Squid, so portability can be revisited. See "Platform scope" in
-  `Docs/squid_software_design.md`
+  Core Text never appear in Intertext, so portability can be revisited. See "Platform scope" in
+  `Docs/intertext_software_design.md`
 - **Package Manager:** Swift Package Manager (`Package.swift`)
+- **Name:** Intertext, renamed from Squid in v0.16.0 and from RedBook in v0.5.0. Earlier
+  `UPDATES.md` entries keep the old names as history; the repository folder was renamed
+  from `red-book` to `intertext` as well. The source-file markers carry the name:
+  `intertext-id:` in code files, `#+ATTR_INTERTEXT:` and `:intertext-display` in org
 - **Version:** tracked in `VERSION` at the repo root (see Semantic Versioning below)
 - **Testing:** swift-testing, one test target per source target (13 of each as of v0.14.0) — see
   Testing below
 - **Version Control:** Git (initialized 2026-08-28); remote `origin` is
-  `git@github.com:heikopanjas/squid.git`. `develop` is the default branch and receives all
+  `git@github.com:heikopanjas/intertext.git`. `develop` is the default branch and receives all
   day-to-day commits and pushes; the remote-only `main` branch is reserved for releases
   (see CI and Releases below)
 - **License:** MIT (see `LICENSE`)
@@ -130,9 +134,9 @@ testing, and concurrency skills) live in `.claude/skills/`.
   `MarkdownSyntaxTree`) separate from the normalized semantic AST (`Document`, `Block`, `Inline`)
 - **Planned headless editing engine:** source storage, transactions, history, logical
   selections, revisioned analysis, source/presentation mappings, and style resolution
-  belong to Squid. Frontends, outside this repository, own input translation, key
+  belong to Intertext. Frontends, outside this repository, own input translation, key
   bindings, viewport state, wrapping, hit testing, rendering, and control-character
-  escaping. Squid APIs take and return logical source positions only, never display cells
+  escaping. Intertext APIs take and return logical source positions only, never display cells
   or glyph positions. Style resolution yields platform-neutral values; no
   `AttributedString` or toolkit conversion. Milestone 5 (frontend proofs) is removed;
   replay and property tests verify editing instead
@@ -148,13 +152,13 @@ testing, and concurrency skills) live in `.claude/skills/`.
   property drawers and Markdown front matter), then Phase 6 fragments and transclusion.
   The editor track follows: Milestone 2 source storage, then editing sessions and mapped
   presentation, then optional LSP analysis. Milestone 7 connects the engine's index and transclusion services to live
-  sessions and the host. Milestone 1 (Linux compatibility) is postponed. `SquidText`
-  exists since v0.10.0, `SquidEditor` holds editing sessions since v0.11.0, and
-  `SquidPresentation` exists since v0.12.0, `SquidCode` since v0.13.0, and `SquidHost` since v0.14.0; `SquidLSP` remains a proposal until implemented
+  sessions and the host. Milestone 1 (Linux compatibility) is postponed. `IntertextText`
+  exists since v0.10.0, `IntertextEditor` holds editing sessions since v0.11.0, and
+  `IntertextPresentation` exists since v0.12.0, `IntertextCode` since v0.13.0, and `IntertextHost` since v0.14.0; `IntertextLSP` remains a proposal until implemented
   with a matching test target. Preserve
   current APIs where possible; prefer measured platform fixes over a language rewrite.
 - **Incremental analysis** (implemented in v0.15.0, see Milestone 8 in
-  `Docs/squid_software_design.md`): `DocumentAnalyzer.update(_:to:through:)` must always
+  `Docs/intertext_software_design.md`): `DocumentAnalyzer.update(_:to:through:)` must always
   equal `analyze(_:)` of the new text; `IncrementalAnalysisTests` checks that on random
   edits, so extend its piece lists when a parser learns a construct. Its correctness rests
   on three invariants. First, every parser read of lines goes through `LineReader.peek`,
@@ -166,31 +170,31 @@ testing, and concurrency skills) live in `.claude/skills/`.
   added there. Segment positions are relative to `PresentationSegment.base` and shift on
   read; never store absolute positions in a segment after analysis
 - **Live workspace and host contract** (implemented in v0.14.0, see Milestone 7 in
-  `Docs/squid_software_design.md`): `SquidHost`'s `LiveWorkspace` is the only place that
+  `Docs/intertext_software_design.md`): `IntertextHost`'s `LiveWorkspace` is the only place that
   joins `Workspace` and `EditingSession`. Edits go through its `perform`/`apply` so they
   are journaled and marked in `pendingIndexUpdates`; the index changes only in
   `updateIndex()`. Engine edits become a `ChangeSet` via `changeSet(for:)`, with each
   transaction at the revision the workspace indexed, which is what makes stale plans fail
-  in the session instead of corrupting text. Squid never writes files or recovery data:
+  in the session instead of corrupting text. Intertext never writes files or recovery data:
   the host reports disk content with its own `DiskVersion` tokens, writes `SaveRequest`s
   and `ClosedFileEdit`s, and persists `RecoveryJournal`s (decided 2026-12-03). Unsaved
   edits are never overwritten by a disk change; they become a `DiskConflict`. Calls into
   the session that can't fail after the checks before them use `try?` with an `if let`,
   so no unreachable `catch` breaks the coverage gate
 - **Text and code documents** (implemented in v0.13.0, see the planned extension and
-  Rename and move in `Docs/squid_software_design.md`): `SourceFormat.text` projects into
+  Rename and move in `Docs/intertext_software_design.md`): `SourceFormat.text` projects into
   one `Block.verbatim` and `.code` into one whole-file `CodeBlock`, both byte-exact,
   CRLF included, and always one block. Never infer structure from either. Symbols, token
-  classifications, and analysis diagnostics are `SquidCore` annotations over UTF-8 ranges
+  classifications, and analysis diagnostics are `IntertextCore` annotations over UTF-8 ranges
   of one revision (`SourceAnnotations`), tracked per kind by `AnnotationTracker`, never
-  prose blocks or a universal programming-language AST. `SquidCode` holds the
-  `LanguageTable`, `CommentSyntax`, and `CodeHeader`: a `squid-id:` marker counts only in
+  prose blocks or a universal programming-language AST. `IntertextCode` holds the
+  `LanguageTable`, `CommentSyntax`, and `CodeHeader`: a `intertext-id:` marker counts only in
   the first line, or after a shebang and/or an encoding declaration, so reading it costs
   three lines. The workspace gives text and code files no provisional ID; a marker is
   inserted only through `createLink` or a move plan. A `ParsedSyntaxTree` switch needs
   `.text` and `.code` cases; `isProse` separates the formats that carry links
 - **Planned optional LSP module:** isolate transport, server processes, capability
-  negotiation, and document synchronization in `SquidLSP`; keep `SquidCore` independent
+  negotiation, and document synchronization in `IntertextLSP`; keep `IntertextCore` independent
   of that module. Callers provide server/workspace configuration. Start with symbols,
   semantic tokens, and diagnostics; missing analysis must leave source content usable.
 - **External coordinates and analysis revisions:** convert negotiated LSP positions through
@@ -200,11 +204,11 @@ testing, and concurrency skills) live in `.claude/skills/`.
   fragment identity; durable references require a separate reconciliation policy.
 - **Cross-document links** (implemented in v0.8.0, anchored moves across roots in v0.9.0,
   text/code identity still open; see
-  "Cross-Document Links" in `Docs/squid_software_design.md`). Layering: `Normalizer` parses
-  each format's link syntax into a format-neutral `LinkAddress` (in `SquidCore`, with
-  `Link.destinationSpan`); `SquidIndex` resolves addresses and never knows a format;
-  `SquidWorkspace` owns parsing files, ID-insertion edits, and move plans, the only code that
-  writes format-specific text. Keep that split: no org or Markdown syntax in `SquidIndex`.
+  "Cross-Document Links" in `Docs/intertext_software_design.md`). Layering: `Normalizer` parses
+  each format's link syntax into a format-neutral `LinkAddress` (in `IntertextCore`, with
+  `Link.destinationSpan`); `IntertextIndex` resolves addresses and never knows a format;
+  `IntertextWorkspace` owns parsing files, ID-insertion edits, and move plans, the only code that
+  writes format-specific text. Keep that split: no org or Markdown syntax in `IntertextIndex`.
   The index must stay equal to a from-scratch rebuild after any update sequence, and
   `IncrementalIndexTests` checks it; any new index state must keep that property and drop
   empty map entries. Design rules: a document's identity is a stable ID stored in the file
@@ -213,12 +217,12 @@ testing, and concurrency skills) live in `.claude/skills/`.
   optional `DocumentID`, so duplicate or missing IDs never collapse entries. IDs are
   printable, without whitespace, `[`, `]`, `<`, `>`, or `-->`. The index generates a UUID
   for a document without one and emits an insertion edit that the caller applies as
-  routine maintenance; a present but unusable ID gets an error and no edit. Squid never
+  routine maintenance; a present but unusable ID gets an error and no edit. Intertext never
   writes files and never asks a user anything.
   Path links resolve against the linking document's directory, exactly as written, and
   only inside its own workspace root; `id:` links resolve across all caller-supplied roots.
   Duplicate IDs produce warnings and `ambiguousID`, never automatic reassignment. One
-  `LinkTarget` in `SquidIndex` serves links and transclusions; `ReferenceTarget` and
+  `LinkTarget` in `IntertextIndex` serves links and transclusions; `ReferenceTarget` and
   the `path` case go away. `DocumentLink` keeps the link's written address and its
   destination span, and `.anchor` records which anchor kind matched. The index keys links
   by address too, so an update re-resolves exactly the links whose address it changed.
@@ -229,25 +233,25 @@ testing, and concurrency skills) live in `.claude/skills/`.
   across roots convert to the matched heading's or block's ID, assigned once per element. Headings share the document ID namespace (org
   heading `:PROPERTIES:` drawer; Markdown `<!-- id: … -->` at the end of the heading line,
   removed from the title into `Heading.id`). Heading IDs are assigned only when a caller
-  asks Squid to create a link or transclusion to the heading. Text and code files carry
-  an opt-in `squid-id:` line comment, inserted only on request; plain text has no ID. `id:` links follow a heading across documents; anchor
+  asks Intertext to create a link or transclusion to the heading. Text and code files carry
+  an opt-in `intertext-id:` line comment, inserted only on request; plain text has no ID. `id:` links follow a heading across documents; anchor
   links (`#slug`, `::*Title`, `::#custom-id`, and `::name` for org `#+NAME:` blocks)
   resolve to `.anchor` and break on rename; the first match in document order wins, with
   no plain-text search fallback. An anchor without a path searches the linking document.
   As in org, an untyped org link is a path only when it starts with `/`, `./`, or `../`
 - **Fragments and transclusion** (implemented in v0.9.0, see "Referenceable Fragments and
-  Transclusion" in `Docs/squid_software_design.md`). Model: `TransclusionBlock`,
-  `TransclusionSelection`, and `TransclusionDisplayMode` live in `SquidCore`
-  (`Block.transclusion`); `Transclusion` in `SquidReferences` is the resolved form.
+  Transclusion" in `Docs/intertext_software_design.md`). Model: `TransclusionBlock`,
+  `TransclusionSelection`, and `TransclusionDisplayMode` live in `IntertextCore`
+  (`Block.transclusion`); `Transclusion` in `IntertextReferences` is the resolved form.
   `Workspace.expand` re-parses the selected source slice in the target's format and takes
   the display mode from the caller; `Workspace.createLink` names targets with
   `LinkDestination` (`.document`, `.element`, `.listItem`, since a one-item list shares its
   item's span). ID insertion edits live in `Workspace+Identity.swift`. The Markdown inline
-  parser recognizes only Squid's two comment forms (`MarkdownCommentScanner`); every other
+  parser recognizes only Intertext's two comment forms (`MarkdownCommentScanner`); every other
   HTML comment stays text. Design rules: a fragment is one whole block
   (paragraph, list, list item, code block, table, block quote), never a sub-block range.
   Fragment IDs join the shared ID namespace and are assigned on demand. org: affiliated
-  keyword `#+ATTR_SQUID: :id` above the element (org list items are not addressable on
+  keyword `#+ATTR_INTERTEXT: :id` above the element (org list items are not addressable on
   their own). Markdown: `<!-- id: … -->` inside a paragraph, inside a list item's own
   text (identifies the whole item), or on its own line directly above any block. The
   first release supports paragraphs, lists, list items, and code blocks; tables and block
@@ -272,7 +276,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   wins), `Document.id`, and `Heading.id`, validating every ID with the package-level
   `StableIdentifier` and reporting unusable or repeated IDs as errors
 - **Style cascade** (implemented in v0.6.0, see "Resolving overlapping rules" in
-  `Docs/squid_software_design.md`): `StyleRule` holds `TextStyleOverrides` and
+  `Docs/intertext_software_design.md`): `StyleRule` holds `TextStyleOverrides` and
   `BlockStyleOverrides` (all optional); `Theme.resolve(_:)` yields complete `TextStyle` and
   `BlockStyle` values in a `StyledDocument` that mirrors `Document` node for node, styles
   only. `Theme` merges same-selector rules once at construction. Rules set only the
@@ -289,20 +293,20 @@ testing, and concurrency skills) live in `.claude/skills/`.
   compile-time/allocation cost are the reasons
 - **Explicit source locations:** use `SourceLocation`/`SourceSpan` (utf8 offset + line + column)
   rather than relying on `String.Index`
-- Follow the module boundaries in `Package.swift`: `SquidCore` has no dependencies; format
-  parsers (`SquidOrg`, `SquidMarkdown`) depend only on `SquidCore`; `SquidNormalize`
-  depends on both parsers plus `SquidCore`; `SquidStyle`/`SquidIndex` depend only on
-  `SquidCore`; `SquidReferences` depends on `SquidIndex`; `SquidEditor` sits on top and, since v0.11.0,
-  also depends on `SquidText`;
-  `SquidWorkspace` depends on the parsers, `SquidNormalize`, and `SquidIndex`;
-  `SquidText` and `SquidCode` depend only on `SquidCore`; `SquidNormalize`,
-  `SquidWorkspace`, and `SquidPresentation` also depend on `SquidCode`; `SquidHost`
-  depends on `SquidWorkspace`, `SquidEditor`, `SquidText`, `SquidIndex`, and `SquidCode`; `SquidPresentation`
-  depends on `SquidCore`, `SquidText`, `SquidStyle`, both parsers, and `SquidNormalize`. The `SquidTextBenchmark` executable lives in
+- Follow the module boundaries in `Package.swift`: `IntertextCore` has no dependencies; format
+  parsers (`IntertextOrg`, `IntertextMarkdown`) depend only on `IntertextCore`; `IntertextNormalize`
+  depends on both parsers plus `IntertextCore`; `IntertextStyle`/`IntertextIndex` depend only on
+  `IntertextCore`; `IntertextReferences` depends on `IntertextIndex`; `IntertextEditor` sits on top and, since v0.11.0,
+  also depends on `IntertextText`;
+  `IntertextWorkspace` depends on the parsers, `IntertextNormalize`, and `IntertextIndex`;
+  `IntertextText` and `IntertextCode` depend only on `IntertextCore`; `IntertextNormalize`,
+  `IntertextWorkspace`, and `IntertextPresentation` also depend on `IntertextCode`; `IntertextHost`
+  depends on `IntertextWorkspace`, `IntertextEditor`, `IntertextText`, `IntertextIndex`, and `IntertextCode`; `IntertextPresentation`
+  depends on `IntertextCore`, `IntertextText`, `IntertextStyle`, both parsers, and `IntertextNormalize`. The `IntertextTextBenchmark` executable lives in
   `Benchmarks/`, outside the library product and the coverage gate, and is linted with
   `Sources` and `Tests`
 - **Source storage** (implemented in v0.10.0, see Milestone 2 in
-  `Docs/squid_software_design.md`): `TextSnapshot` is a persistent AVL tree of `TextNode`s
+  `Docs/intertext_software_design.md`): `TextSnapshot` is a persistent AVL tree of `TextNode`s
   (`TextTree` holds the join-based operations; `join` is the only function that
   rebalances). Nodes are immutable final classes, so snapshots are `Sendable` values that
   share structure. Every node caches `TextMetrics` (UTF-8, UTF-16, line breaks, and whether
@@ -318,7 +322,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   8-byte chunks; keep it passing for any storage change, and rerun the benchmark when the
   tree or chunking changes
 - **Editing sessions** (implemented in v0.11.0, see Milestone 3 in
-  `Docs/squid_software_design.md`): `EditingSession` is a value that owns documents,
+  `Docs/intertext_software_design.md`): `EditingSession` is a value that owns documents,
   views, and `EditHistory`. Every mutation goes through `commit`, which applies all
   documents' replacements on copies and assigns them only when all succeed, then maps
   every view's selections; undo, redo, and cancelled composition reuse it. History keeps
@@ -326,12 +330,12 @@ testing, and concurrency skills) live in `.claude/skills/`.
   stack it touched and undoes only while it is on top of all of them. Grouping never reads
   a clock, so command replay is deterministic; keep it that way. `Selection.map` walks
   replacements in text order with running offsets, so insertions sharing an offset keep
-  their order. Grapheme caret steps live in `SquidText` and segment a window that starts
+  their order. Grapheme caret steps live in `IntertextText` and segment a window that starts
   at a boundary known from two bytes (after a line terminator, between two ASCII
   characters) or at the line start; `TextSnapshotCharacterTests` checks them against
   `String` at every offset
 - **Mapped presentation** (implemented in v0.12.0, see Milestone 4 in
-  `Docs/squid_software_design.md`): the normalizer returns `NormalizationResult.origins`,
+  `Docs/intertext_software_design.md`): the normalizer returns `NormalizationResult.origins`,
   a `BlockOrigin` tree mirroring the document like `StyledDocument` does. Any normalizer
   change that alters text (trimming, line endings, indentation) must update the matching
   `markdownInlineOrigins`/`orgInlineOrigins` call or `lineOrigins`, and
@@ -366,7 +370,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   wrap across continuation lines, the same way emphasis nests. `Normalizer` maps both
   syntax trees into the shared `Document`, including these new list and inline cases. Not
   yet implemented: property drawers, metadata keywords/front matter, images, tables. See
-  `Docs/squid_software_design.md` for the full target scope
+  `Docs/intertext_software_design.md` for the full target scope
 - **List parsing invariants** (both `OrgBlockParser` and `MarkdownBlockParser`'s
   `parseList`/`parseListItem`): a marker character/delimiter change always ends the current
   list and starts a new one, but an ordered item's own written number never does — `1.`
@@ -412,7 +416,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   bounded by the closer test itself, not by a separate "already open" guard — by the time
   dispatch reaches a marker, the closer test guarantees that exact marker isn't already
   open, so such a guard is unreachable dead code; don't add one back
-- **Scanning primitives live in `SquidCore` at `package` access** (`SourceScanner`,
+- **Scanning primitives live in `IntertextCore` at `package` access** (`SourceScanner`,
   `SourceLine`, `LineReader`), not `public` — they're shared parser plumbing, not shipped
   API. Widen to `public` only if an external consumer genuinely needs them; that direction is
   source-compatible, narrowing later is not
@@ -444,7 +448,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
 - Treat every source document as untrusted input: parsers must never crash, hang, or
   lose bytes on malformed text — no force-unwraps or `try!` in `Sources/` (enforced by
   `.swift-format`), and fall back to `.unknown`/`RawBlock` rather than failing
-- Squid has no frontends; its docs must tell frontend authors that displayed source
+- Intertext has no frontends; its docs must tell frontend authors that displayed source
   content needs control characters escaped so text is never interpreted as terminal
   commands
 - Planned language servers are caller-configured executables; never launch a server or
@@ -454,18 +458,18 @@ testing, and concurrency skills) live in `.claude/skills/`.
 
 ### Testing
 
-- Unit tests: `Tests/<TargetName>Tests/`, one test target per source target — `SquidCoreTests`,
-  `SquidOrgTests`, `SquidMarkdownTests`, `SquidNormalizeTests`, `SquidStyleTests`,
-  `SquidIndexTests`, `SquidReferencesTests`, `SquidEditorTests`, `SquidWorkspaceTests`, `SquidTextTests`, `SquidPresentationTests`, `SquidCodeTests`, `SquidHostTests` — each declared in
+- Unit tests: `Tests/<TargetName>Tests/`, one test target per source target — `IntertextCoreTests`,
+  `IntertextOrgTests`, `IntertextMarkdownTests`, `IntertextNormalizeTests`, `IntertextStyleTests`,
+  `IntertextIndexTests`, `IntertextReferencesTests`, `IntertextEditorTests`, `IntertextWorkspaceTests`, `IntertextTextTests`, `IntertextPresentationTests`, `IntertextCodeTests`, `IntertextHostTests` — each declared in
   `Package.swift` and mirroring its source target's dependencies
 - Testing framework: **swift-testing** (`@Test`/`#expect`, parameterized with `@Test(arguments:)`)
-  for all new tests, going forward. The original two cases in `Tests/SquidCoreTests/DocumentTests.swift`
+  for all new tests, going forward. The original two cases in `Tests/IntertextCoreTests/DocumentTests.swift`
   are XCTest and are left as-is; both frameworks coexist in the same package with no extra dependency
 - `#expect(...)` cannot directly wrap a call to a `mutating` method on a `var` — assign the
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.15.0 (246 source files, 3370 regions, 7976 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.16.0 (246 source files, 3370 regions, 7976 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing
@@ -487,7 +491,7 @@ Documentation lives next to what it describes: API docs in the source, architect
 - API documentation: DocC-style `///` comments on every public type and member, with a
   one-line summary and `- Parameters:`/`- Returns:`/`- Throws:` where they apply; no
   generated documentation site yet
-- Design documentation: `Docs/squid_software_design.md` is the architecture source of
+- Design documentation: `Docs/intertext_software_design.md` is the architecture source of
   truth; update it when an architecture decision or milestone changes, and keep planned
   features clearly marked as not yet implemented
 - Implementation plan: `Docs/implementation_plan.md` orders the work into lettered phases

@@ -4,6 +4,27 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.16.0, 15:56 CET, rename project to intertext)
+
+- renamed the package and library product from `Squid` to `Intertext`, every source and
+  test target from `Squid*` to `Intertext*` (for example `IntertextCore`,
+  `IntertextOrgTests`), the `IntertextTextBenchmark` executable, and their directories
+- renamed `Docs/squid_software_design.md` to `Docs/intertext_software_design.md` and
+  replaced the name in `AGENTS.md`, `README.md`, the docs, the workflows' release titles,
+  `Scripts/coverage.sh`, and all imports
+- the source-file markers follow the name: `squid-id:` becomes `intertext-id:`,
+  `#+ATTR_SQUID:` becomes `#+ATTR_INTERTEXT:`, and `:squid-display` becomes
+  `:intertext-display`; files that use the old markers lose those IDs and options. Two
+  tests' expected offsets moved by the marker's 4 extra bytes
+- the github repository is now `heikopanjas/intertext`; `origin` and the readme's
+  installation url point there
+- earlier log entries keep the old names as history; the maintainer renamed the
+  repository folder from `red-book` to `intertext`; `AGENTS.md` records the names under
+  technology stack
+- rationale: the maintainer renamed the project and its github repository
+- version bump: 0.15.0 to 0.16.0 (MINOR - breaking rename of every module and of the
+  source markers; pre-1.0, so the breaking change bumps MINOR)
+
 ### 2026-12-03 (v0.15.0, 21:52 CET, phase k incremental analysis and delivery gates)
 
 - implemented phase k of `Docs/implementation_plan.md` (milestone 8): the benchmark times

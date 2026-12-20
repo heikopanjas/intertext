@@ -3,136 +3,136 @@
 import PackageDescription
 
 let package = Package(
-    name: "Squid",
+    name: "Intertext",
     platforms: [
         .macOS(.v14)
     ],
     products: [
         .library(
-            name: "Squid",
+            name: "Intertext",
             targets: [
-                "SquidCore",
-                "SquidOrg",
-                "SquidMarkdown",
-                "SquidNormalize",
-                "SquidStyle",
-                "SquidIndex",
-                "SquidReferences",
-                "SquidEditor",
-                "SquidWorkspace",
-                "SquidText",
-                "SquidPresentation",
-                "SquidCode",
-                "SquidHost"
+                "IntertextCore",
+                "IntertextOrg",
+                "IntertextMarkdown",
+                "IntertextNormalize",
+                "IntertextStyle",
+                "IntertextIndex",
+                "IntertextReferences",
+                "IntertextEditor",
+                "IntertextWorkspace",
+                "IntertextText",
+                "IntertextPresentation",
+                "IntertextCode",
+                "IntertextHost"
             ]
         )
     ],
     targets: [
-        .target(name: "SquidCore"),
+        .target(name: "IntertextCore"),
         .target(
-            name: "SquidOrg",
-            dependencies: ["SquidCore"]
+            name: "IntertextOrg",
+            dependencies: ["IntertextCore"]
         ),
         .target(
-            name: "SquidMarkdown",
-            dependencies: ["SquidCore"]
+            name: "IntertextMarkdown",
+            dependencies: ["IntertextCore"]
         ),
         .target(
-            name: "SquidNormalize",
-            dependencies: ["SquidCore", "SquidOrg", "SquidMarkdown", "SquidCode"]
+            name: "IntertextNormalize",
+            dependencies: ["IntertextCore", "IntertextOrg", "IntertextMarkdown", "IntertextCode"]
         ),
         .target(
-            name: "SquidStyle",
-            dependencies: ["SquidCore"]
+            name: "IntertextStyle",
+            dependencies: ["IntertextCore"]
         ),
         .target(
-            name: "SquidIndex",
-            dependencies: ["SquidCore"]
+            name: "IntertextIndex",
+            dependencies: ["IntertextCore"]
         ),
         .target(
-            name: "SquidReferences",
-            dependencies: ["SquidCore", "SquidIndex"]
+            name: "IntertextReferences",
+            dependencies: ["IntertextCore", "IntertextIndex"]
         ),
         .target(
-            name: "SquidEditor",
-            dependencies: ["SquidCore", "SquidStyle", "SquidIndex", "SquidReferences", "SquidText"]
+            name: "IntertextEditor",
+            dependencies: ["IntertextCore", "IntertextStyle", "IntertextIndex", "IntertextReferences", "IntertextText"]
         ),
         .target(
-            name: "SquidWorkspace",
-            dependencies: ["SquidCore", "SquidOrg", "SquidMarkdown", "SquidNormalize", "SquidIndex", "SquidCode"]
+            name: "IntertextWorkspace",
+            dependencies: ["IntertextCore", "IntertextOrg", "IntertextMarkdown", "IntertextNormalize", "IntertextIndex", "IntertextCode"]
         ),
         .target(
-            name: "SquidText",
-            dependencies: ["SquidCore"]
+            name: "IntertextText",
+            dependencies: ["IntertextCore"]
         ),
         .target(
-            name: "SquidPresentation",
-            dependencies: ["SquidCore", "SquidText", "SquidOrg", "SquidMarkdown", "SquidNormalize", "SquidStyle", "SquidCode"]
+            name: "IntertextPresentation",
+            dependencies: ["IntertextCore", "IntertextText", "IntertextOrg", "IntertextMarkdown", "IntertextNormalize", "IntertextStyle", "IntertextCode"]
         ),
         .target(
-            name: "SquidCode",
-            dependencies: ["SquidCore"]
+            name: "IntertextCode",
+            dependencies: ["IntertextCore"]
         ),
         .target(
-            name: "SquidHost",
-            dependencies: ["SquidCore", "SquidText", "SquidEditor", "SquidIndex", "SquidWorkspace", "SquidCode"]
+            name: "IntertextHost",
+            dependencies: ["IntertextCore", "IntertextText", "IntertextEditor", "IntertextIndex", "IntertextWorkspace", "IntertextCode"]
         ),
         .executableTarget(
-            name: "SquidTextBenchmark",
-            dependencies: ["SquidText", "SquidCore", "SquidStyle", "SquidPresentation", "SquidMarkdown", "SquidNormalize"],
-            path: "Benchmarks/SquidTextBenchmark"
+            name: "IntertextTextBenchmark",
+            dependencies: ["IntertextText", "IntertextCore", "IntertextStyle", "IntertextPresentation", "IntertextMarkdown", "IntertextNormalize"],
+            path: "Benchmarks/IntertextTextBenchmark"
         ),
         .testTarget(
-            name: "SquidCoreTests",
-            dependencies: ["SquidCore"]
+            name: "IntertextCoreTests",
+            dependencies: ["IntertextCore"]
         ),
         .testTarget(
-            name: "SquidOrgTests",
-            dependencies: ["SquidOrg", "SquidCore"]
+            name: "IntertextOrgTests",
+            dependencies: ["IntertextOrg", "IntertextCore"]
         ),
         .testTarget(
-            name: "SquidMarkdownTests",
-            dependencies: ["SquidMarkdown", "SquidCore"]
+            name: "IntertextMarkdownTests",
+            dependencies: ["IntertextMarkdown", "IntertextCore"]
         ),
         .testTarget(
-            name: "SquidNormalizeTests",
-            dependencies: ["SquidNormalize", "SquidOrg", "SquidMarkdown", "SquidCore", "SquidCode"]
+            name: "IntertextNormalizeTests",
+            dependencies: ["IntertextNormalize", "IntertextOrg", "IntertextMarkdown", "IntertextCore", "IntertextCode"]
         ),
         .testTarget(
-            name: "SquidStyleTests",
-            dependencies: ["SquidStyle", "SquidCore", "SquidNormalize", "SquidOrg", "SquidMarkdown"]
+            name: "IntertextStyleTests",
+            dependencies: ["IntertextStyle", "IntertextCore", "IntertextNormalize", "IntertextOrg", "IntertextMarkdown"]
         ),
         .testTarget(
-            name: "SquidIndexTests",
-            dependencies: ["SquidIndex", "SquidCore", "SquidNormalize", "SquidOrg", "SquidMarkdown"]
+            name: "IntertextIndexTests",
+            dependencies: ["IntertextIndex", "IntertextCore", "IntertextNormalize", "IntertextOrg", "IntertextMarkdown"]
         ),
         .testTarget(
-            name: "SquidReferencesTests",
-            dependencies: ["SquidReferences", "SquidIndex", "SquidCore"]
+            name: "IntertextReferencesTests",
+            dependencies: ["IntertextReferences", "IntertextIndex", "IntertextCore"]
         ),
         .testTarget(
-            name: "SquidEditorTests",
-            dependencies: ["SquidEditor", "SquidCore", "SquidStyle", "SquidIndex", "SquidReferences", "SquidText"]
+            name: "IntertextEditorTests",
+            dependencies: ["IntertextEditor", "IntertextCore", "IntertextStyle", "IntertextIndex", "IntertextReferences", "IntertextText"]
         ),
         .testTarget(
-            name: "SquidWorkspaceTests",
-            dependencies: ["SquidWorkspace", "SquidCore", "SquidIndex", "SquidCode"]
+            name: "IntertextWorkspaceTests",
+            dependencies: ["IntertextWorkspace", "IntertextCore", "IntertextIndex", "IntertextCode"]
         ),
         .testTarget(
-            name: "SquidTextTests",
-            dependencies: ["SquidText", "SquidCore"]
+            name: "IntertextTextTests",
+            dependencies: ["IntertextText", "IntertextCore"]
         ),
         .testTarget(
-            name: "SquidPresentationTests",
-            dependencies: ["SquidPresentation", "SquidCore", "SquidText", "SquidStyle", "SquidCode"]
+            name: "IntertextPresentationTests",
+            dependencies: ["IntertextPresentation", "IntertextCore", "IntertextText", "IntertextStyle", "IntertextCode"]
         ),
         .testTarget(
-            name: "SquidCodeTests",
-            dependencies: ["SquidCode", "SquidCore"]
+            name: "IntertextCodeTests",
+            dependencies: ["IntertextCode", "IntertextCore"]
         ),
         .testTarget(
-            name: "SquidHostTests",
-            dependencies: ["SquidHost", "SquidCore", "SquidText", "SquidEditor", "SquidIndex", "SquidWorkspace"]
+            name: "IntertextHostTests",
+            dependencies: ["IntertextHost", "IntertextCore", "IntertextText", "IntertextEditor", "IntertextIndex", "IntertextWorkspace"]
         )
     ],
     swiftLanguageModes: [.v6]

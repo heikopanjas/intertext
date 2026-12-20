@@ -1,17 +1,17 @@
-# Design review brief: Squid
+# Design review brief: Intertext
 
 ## Goal
 
-Review the Squid software design for gaps and inconsistencies. Report findings only. Do not edit any file, do not commit, and do not reopen decisions listed as settled below.
+Review the Intertext software design for gaps and inconsistencies. Report findings only. Do not edit any file, do not commit, and do not reopen decisions listed as settled below.
 
 ## Context
 
-Squid is a headless Swift 6 engine for org-mode and Markdown documents. It parses source into a loss-preserving syntax tree, normalizes it into a semantic document, resolves user-defined typography rules, and will add cross-document links, fragments, transclusion, and a UI-free editing engine. The repository is at `/Users/heiko/_devel/_me/red-book`, branch `develop`, commit `fe30447`.
+Intertext is a headless Swift 6 engine for org-mode and Markdown documents. It parses source into a loss-preserving syntax tree, normalizes it into a semantic document, resolves user-defined typography rules, and will add cross-document links, fragments, transclusion, and a UI-free editing engine. The repository is at `/Users/heiko/_devel/_me/intertext`, branch `develop`, commit `fe30447`.
 
 Read, in this order:
 
 1. `AGENTS.md`: project conventions. Read it fully, but ignore its instructions about making changes and committing; this review is read-only.
-2. `Docs/squid_software_design.md`: the design under review, about 1200 lines.
+2. `Docs/intertext_software_design.md`: the design under review, about 1200 lines.
 3. `Docs/editor_foundation_handoff.md`: an older hand-off record with two dated update notes at the top. Most of its Linux, Windows, transport, and frontend material is marked postponed or out of scope.
 4. `README.md`: the public summary.
 5. `UPDATES.md`: the decision log, newest first. The 2026-12-03 entries explain today's decisions and their reasons.
@@ -22,7 +22,7 @@ Read, in this order:
 All made on 2026-12-03 and recorded in the design doc and `UPDATES.md`:
 
 - **Document identity:** stable in-file IDs (org file-level `:PROPERTIES:` drawer, Markdown front matter `id`), assigned automatically. Paths are only a lookup key.
-- **Headings and fragments** share the ID namespace with documents. Their IDs are assigned on demand. Markdown uses a trailing `<!-- id: … -->` comment; org uses heading drawers and `#+ATTR_SQUID: :id`.
+- **Headings and fragments** share the ID namespace with documents. Their IDs are assigned on demand. Markdown uses a trailing `<!-- id: … -->` comment; org uses heading drawers and `#+ATTR_INTERTEXT: :id`.
 - **Link resolution:**
   - exact paths, relative to the linking document;
   - path links stay within one workspace root, and `id:` links cross roots;
@@ -36,7 +36,7 @@ All made on 2026-12-03 and recorded in the design doc and `UPDATES.md`:
   - the display mode comes from style rules, and the source may override it.
 - **Front matter:** a flat YAML subset with no dependency.
 - **Platform:** macOS only for now. Linux and Windows are postponed, Milestone 1 is postponed, and the transport evaluation is postponed.
-- **Headless:** Squid contains no terminal or graphical UI. Milestone 5 is removed, and style resolution yields platform-neutral values.
+- **Headless:** Intertext contains no terminal or graphical UI. Milestone 5 is removed, and style resolution yields platform-neutral values.
 - **Roadmap:** two tracks. The engine track (Phases 4 to 6) comes first; the editor track (Milestones 2 to 8) follows, joined at Milestone 7.
 
 ## Known issues (don't report these)

@@ -1,8 +1,8 @@
-# Squid
+# Intertext
 
 A Swift 6 structured-document engine for org-mode and Markdown.
 
-Squid parses plain-text documents into a loss-preserving syntax tree and a normalized
+Intertext parses plain-text documents into a loss-preserving syntax tree and a normalized
 semantic document model. It is the engine layer for a customizable, typography-aware editor,
 not an editor itself. Its design keeps three concerns apart:
 
@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.15.0). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.16.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may
@@ -48,7 +48,7 @@ the parser, decide its font, size, weight, and spacing.
   writes provisional IDs into files that lack one through returned edits, and plans moves:
   path rewrites within a root, `id:` conversions across roots.
 - **Fragments and transclusion.** Paragraphs, lists, list items, and code blocks can carry
-  stable IDs (org `#+ATTR_SQUID: :id`, Markdown `<!-- id: … -->`). org `#+TRANSCLUDE:` and a
+  stable IDs (org `#+ATTR_INTERTEXT: :id`, Markdown `<!-- id: … -->`). org `#+TRANSCLUDE:` and a
   Markdown link followed by `<!-- transclude … -->` show a document, heading subtree, or
   block in place, always live and read-only, with org-transclusion's `:only-contents` and
   `:lines`, excerpts, nested expansion, and cycle detection. `createLink` returns the edits
@@ -81,8 +81,8 @@ the parser, decide its font, size, weight, and spacing.
   whole-file code block, both byte for byte, so tabs, trailing spaces, mixed line endings,
   and a missing final newline survive, and org or Markdown markup in plain text stays text.
   A `LanguageTable` you can extend recognizes common languages by file name. A code file
-  can opt into a stable ID with a `squid-id:` comment on its first line, after any shebang
-  or encoding line; Squid inserts one only when you link to the file by ID. Symbols, token
+  can opt into a stable ID with a `intertext-id:` comment on its first line, after any shebang
+  or encoding line; Intertext inserts one only when you link to the file by ID. Symbols, token
   classes, and diagnostics from an analysis are tracked per source revision, so a late
   answer never replaces a newer one.
 - **Live workspace.** `LiveWorkspace` keeps the index and an editing session together. The
@@ -103,36 +103,36 @@ the parser, decide its font, size, weight, and spacing.
 - optional code analysis through language servers, feeding the annotation models
 
 The full architecture and roadmap are in
-[`Docs/squid_software_design.md`](Docs/squid_software_design.md).
+[`Docs/intertext_software_design.md`](Docs/intertext_software_design.md).
 
 ## Requirements
 
 - Swift 6 toolchain
 - macOS 14 or later
 
-Squid targets macOS only. Linux and Windows support is postponed until the typography
+Intertext targets macOS only. Linux and Windows support is postponed until the typography
 requirements are met on macOS.
 
 ## Installation
 
-Add Squid to your `Package.swift`. No release has been tagged yet, so depend on the
+Add Intertext to your `Package.swift`. No release has been tagged yet, so depend on the
 `develop` branch:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/heikopanjas/squid.git", branch: "develop")
+    .package(url: "https://github.com/heikopanjas/intertext.git", branch: "develop")
 ],
 targets: [
-    .target(name: "MyTarget", dependencies: [.product(name: "Squid", package: "squid")])
+    .target(name: "MyTarget", dependencies: [.product(name: "Intertext", package: "intertext")])
 ]
 ```
 
 ## Usage
 
 ```swift
-import SquidMarkdown
-import SquidNormalize
-import SquidOrg
+import IntertextMarkdown
+import IntertextNormalize
+import IntertextOrg
 
 let source = "* Notes\nSome /emphasized/ text with a [[https://example.com][link]].\n"
 let syntaxTree = try OrgParser().parse(source)
@@ -150,7 +150,7 @@ let document = Normalizer().normalize(markdown: markdown).document
 Resolve styles with a theme. The styled tree mirrors the document node for node:
 
 ```swift
-import SquidStyle
+import IntertextStyle
 
 let theme = Theme(rules: [
     StyleRule(selector: .document, textStyle: TextStyleOverrides(fontFamily: "Iowan", fontSize: 15)),
@@ -162,11 +162,11 @@ print(styled.blocks[0].textStyle)  // Iowan, 28, bold
 print(styled.blocks[1].inlines[1].textStyle)  // Iowan, 15, heavy
 ```
 
-Index files and plan a move. Squid never writes files; it returns edits:
+Index files and plan a move. Intertext never writes files; it returns edits:
 
 ```swift
-import SquidIndex
-import SquidWorkspace
+import IntertextIndex
+import IntertextWorkspace
 
 var workspace = Workspace()
 try workspace.update(file: FileKey(root: "notes", path: "design.md"), source: "---\nid: design\n---\n# Typography\n")
@@ -184,9 +184,9 @@ Edit through a session. It never touches files; the host loads and saves text:
 
 ```swift
 import Foundation
-import SquidCore
-import SquidEditor
-import SquidText
+import IntertextCore
+import IntertextEditor
+import IntertextText
 
 var session = EditingSession()
 let uri = URL(fileURLWithPath: "/notes/a.md")
@@ -202,7 +202,7 @@ print(session.documents[uri]?.text.string ?? "")  // "# Notes\n"
 Present a revision and map a rendered caret back to the source:
 
 ```swift
-import SquidPresentation
+import IntertextPresentation
 
 let snapshot = DocumentAnalyzer().analyze(SourceDocument(
     identity: SourceIdentity(uri: uri, format: .markdown, language: nil), text: TextSnapshot("**hello** world")))
@@ -210,23 +210,23 @@ print(snapshot.blocks[0].text)  // "hello world"
 print(snapshot.sourceOffset(at: PresentationPosition(block: 0, offset: 5), affinity: .preceding) ?? -1)  // 7, inside the **
 ```
 
-Give a script a stable ID. Squid reads the marker and returns the edit that adds one:
+Give a script a stable ID. Intertext reads the marker and returns the edit that adds one:
 
 ```swift
-import SquidCode
+import IntertextCode
 
 let script = "#!/usr/bin/env python3\nprint(1)\n"
 let python = LanguageTable().language(forPath: "tools/build.py")
 let header = CodeHeader(source: script, comment: python?.comment ?? CommentSyntax(prefix: "#"))
 print(header.marker == nil)  // true: no ID yet
-print(header.markerInsertion(id: "build-tool").replacement)  // "# squid-id: build-tool\n", after the shebang
+print(header.markerInsertion(id: "build-tool").replacement)  // "# intertext-id: build-tool\n", after the shebang
 print(Normalizer().normalize(code: script, language: python).document.blocks.count)  // 1, the whole file
 ```
 
 Keep a workspace live while editing. The host does all file access:
 
 ```swift
-import SquidHost
+import IntertextHost
 
 var live = LiveWorkspace(roots: [WorkspaceRoot(name: "notes", directory: URL(fileURLWithPath: "/notes"))])
 let note = URL(fileURLWithPath: "/notes/todo.md")
@@ -247,21 +247,21 @@ print(live.isDirty(note))  // false
 
 | Module | Purpose |
 |---|---|
-| `SquidCore` | Semantic document model, source locations, diagnostics, analysis annotations, shared scanning |
-| `SquidOrg` | org-mode parser and syntax tree |
-| `SquidMarkdown` | Markdown parser and syntax tree |
-| `SquidNormalize` | Converts both syntax trees into the semantic model |
-| `SquidStyle` | Style rules, themes, and cascade resolution into complete text and block styles |
-| `SquidIndex` | Incremental, format-free index: link resolution, backlinks, broken links, ID claims |
-| `SquidReferences` | Resolved transclusion references (data model) |
-| `SquidEditor` | Editing sessions: commands, change sets, undo history, and per-view selections; plus the `EditorModel` data model |
-| `SquidWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
-| `SquidPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, source mappings, and incremental updates |
-| `SquidText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
-| `SquidCode` | Languages by file name, comment syntax, and the `squid-id:` marker of source code files |
-| `SquidHost` | Live workspace: index and session together, change sets, load, save, external changes, and recovery journals |
+| `IntertextCore` | Semantic document model, source locations, diagnostics, analysis annotations, shared scanning |
+| `IntertextOrg` | org-mode parser and syntax tree |
+| `IntertextMarkdown` | Markdown parser and syntax tree |
+| `IntertextNormalize` | Converts both syntax trees into the semantic model |
+| `IntertextStyle` | Style rules, themes, and cascade resolution into complete text and block styles |
+| `IntertextIndex` | Incremental, format-free index: link resolution, backlinks, broken links, ID claims |
+| `IntertextReferences` | Resolved transclusion references (data model) |
+| `IntertextEditor` | Editing sessions: commands, change sets, undo history, and per-view selections; plus the `EditorModel` data model |
+| `IntertextWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
+| `IntertextPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, source mappings, and incremental updates |
+| `IntertextText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
+| `IntertextCode` | Languages by file name, comment syntax, and the `intertext-id:` marker of source code files |
+| `IntertextHost` | Live workspace: index and session together, change sets, load, save, external changes, and recovery journals |
 
-The `Squid` library product includes all modules.
+The `Intertext` library product includes all modules.
 
 ## Development
 
@@ -270,7 +270,7 @@ swift build             # build
 swift test              # run all tests
 Scripts/coverage.sh     # run tests and enforce 100% line and region coverage
 swift format lint --strict --recursive Sources Tests Benchmarks Package.swift
-swift run -c release SquidTextBenchmark   # time storage, analysis stages, and incremental edits
+swift run -c release IntertextTextBenchmark   # time storage, analysis stages, and incremental edits
 ```
 
 Work happens on the `develop` branch; `main` is reserved for releases. GitHub Actions lints
@@ -281,4 +281,4 @@ history is in [`UPDATES.md`](UPDATES.md).
 
 ## License
 
-Squid is available under the MIT license. See [`LICENSE`](LICENSE).
+Intertext is available under the MIT license. See [`LICENSE`](LICENSE).

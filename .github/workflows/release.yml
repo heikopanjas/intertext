@@ -85,5 +85,5 @@ jobs:
           fi
           gh release create "$TAG" \
             --target "$GITHUB_SHA" \
-            --title "Squid $VERSION" \
+            --title "Intertext $VERSION" \
             --notes-file "$RUNNER_TEMP/CHANGELOG.md"

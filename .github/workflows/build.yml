@@ -79,5 +79,5 @@ jobs:
             --prerelease \
             --latest=false \
             --target "$GITHUB_SHA" \
-            --title "Squid $TAG" \
+            --title "Intertext $TAG" \
             --notes-file "$RUNNER_TEMP/CHANGELOG.md"
