@@ -1064,7 +1064,7 @@ Each phase states its status as of 2026-12-03. The actionable order, tasks, and 
 
 ### Phase 1: Core model
 
-Status: done. Since v0.7.0, org keywords and file-level properties, and Markdown front matter, fill `Metadata`.
+Status: done. Since v0.7.0, org keywords and file-level properties, and Markdown front matter, fill `Metadata`. Since v0.18.0, `Metadata.tags` merges every org `#+FILETAGS:` line and splits a Markdown front matter `tags` entry on commas, and `Document.plainText` and the public `[Inline].plainText` give the reader's text.
 
 - `SourceLocation`
 - `SourceSpan`

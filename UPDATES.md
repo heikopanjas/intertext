@@ -4,6 +4,20 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.18.0, 18:03 CET, phase m file tags and plain text)
+
+- implemented phase m: `Metadata.tags` merges the tags of every org `#+FILETAGS:` line in
+  source order, without colons, spaces, empty tags, or repeats; markdown splits a front
+  matter `tags` scalar on commas the same way; heading tags are not merged
+- `[Inline].plainText` moved unchanged from `IntertextIndex` to `IntertextCore` and is now
+  public; the index tests pass unchanged
+- `Document.plainText` gives the reader's text, one line per block, with code and verbatim
+  bodies included and raw blocks, thematic breaks, metadata, and empty lines left out
+- rationale: hosts index file tags and full text for search without walking the document
+  themselves; `fields` keeps only the last of a repeated keyword
+- coverage stays at 100% (251 source files, 3559 regions, 8399 lines)
+- version bump: 0.17.0 to 0.18.0 (MINOR - new public api)
+
 ### 2026-12-20 (v0.17.0, 17:59 CET, phase l checkboxes and statistics cookies)
 
 - added phases l, m, and n to `Docs/implementation_plan.md`: checkboxes and progress

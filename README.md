@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.17.0). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.18.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may
@@ -41,7 +41,9 @@ the parser, decide its font, size, weight, and spacing.
   recounts every cookie up to the heading.
 - **Metadata and IDs.** org `#+KEY:` keywords and the file-level property drawer, and
   Markdown front matter (a flat YAML subset, read without a YAML dependency), fill the
-  document's metadata. Stable IDs come from org `:ID:` properties, front matter `id`, and a
+  document's metadata, including the merged tags of every `#+FILETAGS:` line or a
+  comma-separated front matter `tags` entry. `Document.plainText` gives the reader's text, one
+  block per line, for search. Stable IDs come from org `:ID:` properties, front matter `id`, and a
   trailing `<!-- id: … -->` on Markdown headings; unusable IDs produce error diagnostics.
 - **Style resolution.** A `Theme` of user rules resolves a complete, platform-neutral text
   and block style for every block and inline. Rules set only the properties they name;

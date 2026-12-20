@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-20 17:59 CET (v0.17.0)
+**Last updated:** 2026-12-20 18:03 CET (v0.18.0)
 
 <!-- {preamble} -->
 
@@ -189,6 +189,11 @@ testing, and concurrency skills) live in `.claude/skills/`.
   paragraph's inlines are parsed in two parts, before and after the cookie, never by joining
   text with a gap, so inline spans keep counting from the source. `toggleCheckbox(in:at:)`
   updates parents and cookies in org files only; Markdown task lists have no partial state
+- **File tags and plain text** (implemented in v0.18.0, see Phase M in
+  `Docs/implementation_plan.md`): `Metadata.fields` keeps one value per lowercased key, so
+  anything that can repeat, like `#+FILETAGS:`, gets its own merged field (`Metadata.tags`).
+  `[Inline].plainText` lives in `IntertextCore` and is public; `IntertextIndex` uses it for
+  slugs, titles, and labels, so changing it changes link resolution
 - **Text and code documents** (implemented in v0.13.0, see the planned extension and
   Rename and move in `Docs/intertext_software_design.md`): `SourceFormat.text` projects into
   one `Block.verbatim` and `.code` into one whole-file `CodeBlock`, both byte-exact,
@@ -437,8 +442,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 250 files and `Tests/` 101 as of v0.17.0, after Phase L added
-  checkboxes and statistics cookies). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 251 files and `Tests/` 103 as of v0.18.0, after Phase M added
+  file tags and plain text). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -477,7 +482,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.17.0 (250 source files, 3527 regions, 8316 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.18.0 (251 source files, 3559 regions, 8399 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

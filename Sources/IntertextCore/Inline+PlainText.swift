@@ -1,9 +1,8 @@
-import IntertextCore
-
 extension [Inline] {
     /// The text a reader sees: text runs, inline code, link labels, and image alt text, with
-    /// line breaks as spaces and raw inlines left out. Used for slugs, titles, and labels.
-    var plainText: String {
+    /// line breaks as spaces and raw inlines left out, such as for slugs, titles, labels, and
+    /// search.
+    public var plainText: String {
         var result = ""
         for inline in self {
             switch inline {

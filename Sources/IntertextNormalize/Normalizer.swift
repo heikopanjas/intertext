@@ -144,4 +144,20 @@ public struct Normalizer: Sendable {
         }
         return result
     }
+
+    /// `parts` trimmed of spaces and tabs, without empty ones and repeats, in their order.
+    static func tags(_ parts: [Substring]) -> [String] {
+        var tags: [String] = []
+        for part in parts {
+            let tag = String(part.drop(while: Self.isTagSpace).reversed().drop(while: Self.isTagSpace).reversed())
+            if tag.isEmpty == false, tags.contains(tag) == false {
+                tags.append(tag)
+            }
+        }
+        return tags
+    }
+
+    private static func isTagSpace(_ character: Character) -> Bool {
+        return character == " " || character == "\t"
+    }
 }

@@ -101,6 +101,7 @@ extension Normalizer {
     /// keywords, in source order, so a later entry with the same lowercased key wins.
     func orgDocumentHeader(_ nodes: [OrgNode]) -> (id: String?, metadata: Metadata, diagnostics: [Diagnostic]) {
         var fields: [String: String] = [:]
+        var tags: [Substring] = []
         var identity: (id: String?, diagnostics: [Diagnostic]) = (nil, [])
         for node in nodes {
             if case .propertyDrawer(let drawer) = node {
@@ -113,9 +114,12 @@ extension Normalizer {
                 if OrgKeyword.isAffiliated(key: keyword.key) == false {
                     fields[keyword.key.lowercased()] = keyword.value
                 }
+                if keyword.key.uppercased() == "FILETAGS" {
+                    tags += keyword.value.split(separator: ":")
+                }
             }
         }
-        return (identity.id, Metadata(fields: fields), identity.diagnostics)
+        return (identity.id, Metadata(fields: fields, tags: Self.tags(tags)), identity.diagnostics)
     }
 
     /// An empty `label` means the source had no description: no `[.text(target)]` is

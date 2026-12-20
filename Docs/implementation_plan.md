@@ -334,11 +334,13 @@ Extends Phase B's metadata. Version 0.18.0.
 
 Tasks:
 
-- [ ] `IntertextCore`: `tags: [String]` on `Metadata`, the merged tags of every org `#+FILETAGS:` line in source order, without colons; for Markdown, a front-matter `tags` value split on commas and trimmed
-- [ ] `IntertextCore`: move the `plainText` extension on `[Inline]` from `IntertextIndex` to `IntertextCore` and make it public, unchanged in behavior
-- [ ] `IntertextCore`: `public var plainText: String` on `Document`, the reader's text of all blocks in order, one block per line, code block bodies included, raw blocks left out
+- [x] `IntertextCore`: `tags: [String]` on `Metadata`, the merged tags of every org `#+FILETAGS:` line in source order, without colons; for Markdown, a front-matter `tags` value split on commas and trimmed
+- [x] `IntertextCore`: move the `plainText` extension on `[Inline]` from `IntertextIndex` to `IntertextCore` and make it public, unchanged in behavior
+- [x] `IntertextCore`: `public var plainText: String` on `Document`, the reader's text of all blocks in order, one block per line, code block bodies included, raw blocks left out
 
 Tests: two `#+FILETAGS:` lines give the union of their tags in order; `IntertextIndex` behaves exactly as before, its tests unchanged; `Document.plainText` of an org note with a title keyword and the list `- [ ] Milk`, `- [X] Bread`, `- [ ] Potatoes, 2 kg` equals `Milk\nBread\nPotatoes, 2 kg` (the title lives in metadata).
+
+Status: **done in v0.18.0** (2026-12-20). `Metadata.tags` holds the tags of every org `#+FILETAGS:` line, any case of the key, split on colons, trimmed of spaces and tabs, without empty ones or repeats, in source order; `fields["filetags"]` still keeps the last line's raw value. Markdown splits a front matter `tags` scalar on commas the same way; a YAML list there stays out, as before, with its note. Heading tags are not merged. `[Inline].plainText` moved unchanged from `IntertextIndex` to `IntertextCore` and is public. `Document.plainText` joins one line per block: heading titles, paragraphs, list item contents (nested too), quotes, table rows with tabs between cells, transclusion labels, and code and verbatim bodies without their final newline; raw blocks, thematic breaks, metadata, and empty lines are left out. 251 source files, 3559 regions, 8399 lines, all at 100% coverage.
 
 ## Phase N: Typography properties
 

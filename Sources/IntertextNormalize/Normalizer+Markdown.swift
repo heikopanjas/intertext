@@ -191,8 +191,9 @@ extension Normalizer {
             }
             fields[key] = value
         }
+        let tags = fields["tags"]?.split(separator: ",") ?? []
         let identity = self.validatedID(idCandidates, carrier: "front matter id")
-        return (identity.id, Metadata(fields: fields), diagnostics + identity.diagnostics)
+        return (identity.id, Metadata(fields: fields, tags: Self.tags(tags)), diagnostics + identity.diagnostics)
     }
 
     func normalizeMarkdownInlines(_ inlines: [MarkdownInline]) -> [Inline] {
