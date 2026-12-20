@@ -41,9 +41,9 @@ struct PresentationStructureTests {
         #expect(snapshot.blocks.map(\.text) == ["one", "two", "deep"])
         #expect(
             snapshot.blocks.map(\.containers) == [
-                [.listItem(kind: .unordered, index: 0, isFirstBlock: true)],
-                [.listItem(kind: .unordered, index: 1, isFirstBlock: true)],
-                [.listItem(kind: .unordered, index: 1, isFirstBlock: false), .listItem(kind: .ordered(start: 1), index: 0, isFirstBlock: true)]
+                [.listItem(kind: .unordered, index: 0, isFirstBlock: true, checkbox: nil)],
+                [.listItem(kind: .unordered, index: 1, isFirstBlock: true, checkbox: nil)],
+                [.listItem(kind: .unordered, index: 1, isFirstBlock: false, checkbox: nil), .listItem(kind: .ordered(start: 1), index: 0, isFirstBlock: true, checkbox: nil)]
             ])
     }
 
@@ -92,7 +92,7 @@ struct PresentationStructureTests {
         let snapshot = PresentationSnapshot(document: PresentationFixture.uri, revision: .initial, content: content, origins: [])
         #expect(snapshot.blocks.map(\.kind) == [.paragraph, .table, .thematicBreak, .paragraph, .paragraph, .transclusion])
         #expect(snapshot.blocks[4].source == 0 ..< 1)
-        #expect(snapshot.blocks[4].containers == [.listItem(kind: .unordered, index: 0, isFirstBlock: true)])
+        #expect(snapshot.blocks[4].containers == [.listItem(kind: .unordered, index: 0, isFirstBlock: true, checkbox: nil)])
         #expect(snapshot.blocks[0].containers == [.quote])
         #expect(snapshot.blocks[0].text == "quoted\nalt")
         #expect(snapshot.blocks[0].runs.last?.decorations == [.image(source: "i.png")])

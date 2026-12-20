@@ -556,6 +556,23 @@ struct MarkdownBlockParser {
     /// `isOutOfScopeBlockStarter` — that function's indentation shortcuts
     /// are calibrated for top-level dispatch, not for classifying a line
     /// already known to be inside a list item.
+    /// The GitHub task list checkbox `text` starts with: `[ ]`, `[x]`, or `[X]`, followed by a
+    /// space or the end of the line.
+    private static func taskCheckbox(at text: Substring) -> CheckboxState? {
+        let characters = Array(text.prefix(4))
+        guard characters.count >= 3, characters[0] == "[", characters[2] == "]", characters.count == 3 || characters[3] == " " else {
+            return nil
+        }
+        switch characters[1] {
+            case " ":
+                return .unchecked
+            case "x", "X":
+                return .checked
+            default:
+                return nil
+        }
+    }
+
     private static func parseListItem(_ markerLine: SourceLine, _ marker: ListMarkerMatch, _ reader: inout LineReader) -> MarkdownListItem {
         let itemIndent = markerLine.leadingSpaceCount
         let contentIndent = marker.contentIndent
@@ -565,6 +582,17 @@ struct MarkdownBlockParser {
         var contentScanner = SourceScanner(markerLine.text, startingAt: markerLine.span.start)
         for _ in 0 ..< contentIndent {
             contentScanner.advance()
+        }
+        var checkbox: CheckboxState?
+        var checkboxSpan: SourceSpan?
+        if let state = Self.taskCheckbox(at: markerLine.text[contentScanner.index...]) {
+            let checkboxStart = contentScanner.location
+            for _ in 0 ..< 3 {
+                contentScanner.advance()
+            }
+            checkbox = state
+            checkboxSpan = contentScanner.span(from: checkboxStart)
+            contentScanner.advance(while: { $0 == " " })
         }
         var fragments: [ContentFragment] = [
             ContentFragment(
@@ -637,6 +665,8 @@ struct MarkdownBlockParser {
             markerSpan: marker.markerSpan,
             indent: itemIndent,
             contentIndent: contentIndent,
+            checkbox: checkbox,
+            checkboxSpan: checkboxSpan,
             blocks: blocks,
             span: SourceSpan(start: markerLine.span.start, end: lastConsumedLine.span.end),
             fullSpan: SourceSpan(start: markerLine.fullSpan.start, end: lastConsumedLine.fullSpan.end)

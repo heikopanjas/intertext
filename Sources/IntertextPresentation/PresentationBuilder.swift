@@ -19,8 +19,17 @@ struct PresentationBuilder {
         }
     }
 
-    private mutating func add(_ block: Block, style: StyledBlock, origin: BlockOrigin, containers: [PresentationContainer], isGenerated: Bool) -> Void {
-        let source = isGenerated == true ? nil : block.span.map { $0.start.utf8Offset ..< $0.end.utf8Offset }
+    /// `leadingMarkup` is where hidden markup before the block starts, such as a list item's
+    /// checkbox; the block's source reaches back to it, so a caret there snaps into the block.
+    private mutating func add(
+        _ block: Block,
+        style: StyledBlock,
+        origin: BlockOrigin,
+        containers: [PresentationContainer],
+        isGenerated: Bool,
+        leadingMarkup: Int? = nil
+    ) -> Void {
+        let source = isGenerated == true ? nil : block.span.map { min($0.start.utf8Offset, leadingMarkup ?? $0.start.utf8Offset) ..< $0.end.utf8Offset }
         func leaf(_ kind: PresentationBlockKind, runs: [PresentationRun] = []) -> PresentationBlock {
             return PresentationBlock(
                 kind: kind, containers: containers, textStyle: style.textStyle, blockStyle: style.blockStyle, runs: runs, source: source, isGenerated: isGenerated)
@@ -67,15 +76,16 @@ struct PresentationBuilder {
         for (index, (item, itemStyle)) in zip(list.items, style.children).enumerated() {
             let itemOrigin = index < origin.children.count ? origin.children[index] : BlockOrigin()
             guard item.blocks.isEmpty == false else {
-                let marker = PresentationContainer.listItem(kind: list.kind, index: index, isFirstBlock: true)
+                let marker = PresentationContainer.listItem(kind: list.kind, index: index, isFirstBlock: true, checkbox: item.checkbox)
                 let source = isGenerated == true ? nil : item.span.map { $0.start.utf8Offset ..< $0.end.utf8Offset }
                 self.blocks.append(PresentationBlock(kind: .paragraph, containers: containers + [marker], textStyle: itemStyle.textStyle, source: source, isGenerated: isGenerated))
                 continue
             }
             for (blockIndex, (block, blockStyle)) in zip(item.blocks, itemStyle.children).enumerated() {
-                let marker = PresentationContainer.listItem(kind: list.kind, index: index, isFirstBlock: blockIndex == 0)
+                let marker = PresentationContainer.listItem(kind: list.kind, index: index, isFirstBlock: blockIndex == 0, checkbox: item.checkbox)
                 let blockOrigin = blockIndex < itemOrigin.children.count ? itemOrigin.children[blockIndex] : BlockOrigin()
-                self.add(block, style: blockStyle, origin: blockOrigin, containers: containers + [marker], isGenerated: isGenerated)
+                let leadingMarkup = blockIndex == 0 ? [item.checkboxSpan, item.progress?.span].compactMap { $0?.start.utf8Offset }.min() : nil
+                self.add(block, style: blockStyle, origin: blockOrigin, containers: containers + [marker], isGenerated: isGenerated, leadingMarkup: leadingMarkup)
             }
         }
     }

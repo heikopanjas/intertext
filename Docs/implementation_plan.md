@@ -17,6 +17,9 @@ Phases are lettered so they don't clash with the design's numbered Phases (engin
 | I | Optional LSP analysis (Milestone 6) | editor | G, H |
 | J | Live index and host integration (Milestone 7) | join | C, D, F, G |
 | K | Performance and delivery gates (Milestone 8) | all | continuous, final gate after J |
+| L | Checkboxes, progress cookies, and toggling | engine | G, J |
+| M | File tags and public plain text | engine | B |
+| N | Typography properties in styles | engine | A, G |
 
 Postponed and not planned here: Milestone 1 (Linux), Windows, and the transport evaluation. Removed: Milestone 5 (frontends).
 
@@ -301,6 +304,56 @@ Tasks:
 - [x] the API compatibility review and release notes for each release
 
 Status: **done in v0.15.0** (2026-12-03). The stage timings showed full analysis of 1 MiB at 325 ms (parse 171, normalize 103, style 10, flatten 46), so the maintainer chose segmented incremental analysis: parsers record each top-level group's lookahead, the normalizer joins groups into segments that share no state, snapshots store segments with relative positions, and `DocumentAnalyzer.update(_:to:through:)` reparses only from the first segment whose lookahead reaches the change until the parse meets the old segments again. A typed character in the middle of the 1 MiB fixture reaches an updated presentation and tracker report in 1.12 ms median and 1.27 ms p95 (Apple M3 Max, release build), and presentation position mapping takes 1 to 2 µs. A seeded property test checks incremental updates against full analysis on random org and Markdown edits; a concurrency test offers parallel analyses in completion order. The API review and the draft notes for the first release are in [api_review.md](api_review.md); CI's release notes list the commits. 246 source files, 3370 regions, 7976 lines, all at 100% coverage.
+
+## Phase L: Checkboxes and progress cookies
+
+Extends the list and heading constructs of the design's Phase 2 and the editing of Milestone 3. Version 0.17.0.
+
+Today `ListItem` holds only `blocks`, `id`, and `span`, so `- [ ] Milk` reaches the document as paragraph text `[ ] Milk`.
+
+Tasks:
+
+- [x] `IntertextCore`: `public enum CheckboxState: Sendable, Equatable { case unchecked, checked, partial }`
+- [x] `IntertextCore`: `checkbox: CheckboxState?` and `checkboxSpan: SourceSpan?` (the three bytes `[ ]`) on `ListItem`
+- [x] `IntertextCore`: `public struct ProgressCookie` with `kind` (`.fraction`, `.percent`) and `span`, and a `progress: ProgressCookie?` field on `Heading` and `ListItem`. Like `todoKeyword` and `tags`, the cookie is kept out of the title inlines
+- [x] `IntertextOrg`: parse `[ ]`, `[X]`, `[x]`, `[-]` right after a list marker and its spaces into `OrgListItem`; parse `[/]`, `[n/m]`, `[%]`, `[n%]` in headings and list item first lines
+- [x] `IntertextMarkdown`: parse GitHub task lists, `- [ ]` and `- [x]`, into the same model (no partial state, no cookies)
+- [x] `IntertextNormalize`: fill the new fields; source fidelity stays byte for byte
+- [x] `IntertextPresentation`: `checkbox: CheckboxState?` on `PresentationContainer.listItem`; the bracket bytes are hidden like other markup, with the same caret affinity rules as `**bold**`
+- [x] `IntertextWorkspace`: `toggleCheckbox(in file: FileKey, at offset: Int) throws(WorkspaceError) -> FileEdit`. It flips the item at `offset` (unchecked or partial becomes checked, checked becomes unchecked) and, in the same edit, updates every ancestor the org way: a parent checkbox becomes checked when all children are, partial when some are, unchecked when none are; every cookie on the path is recounted over direct children
+
+Tests: round trip stays exact for every checkbox and cookie form, in both formats; toggling the last open child of a three-level list updates the child, both parents, and the cookie `[2/3]` to `[3/3]` in one `FileEdit`; `LiveWorkspace.changeSet(for:)` turns that edit into a revision-checked change set that applies and undoes as one step; an offset outside any checkbox item throws a dedicated `WorkspaceError` case.
+
+Status: **done in v0.17.0** (2026-12-20). `CheckboxState` and `ProgressCookie` live in `IntertextCore`; `ListItem` has `checkbox`, `checkboxSpan`, and `progress`, `Heading` has `progress`, and all shift with incremental analysis. Both parsers read the checkbox after the marker and its spaces; it must be followed by a space or the line's end, so `[ ]Milk` stays text. org reads a cookie only as the first or last word of a heading title (before tags) or of an item's first line; a cookie in the middle stays text. A trailing cookie on an item's first line splits the line, and the paragraph's inlines are parsed in two parts so every position still counts from the source. The presentation hides checkbox and cookie bytes; an item's first block reaches back over its checkbox and a leading cookie, so a caret there snaps into the text like one inside `**`. `PresentationContainer.listItem` gained `checkbox`. `Workspace.toggleCheckbox(in:at:)` toggles the innermost checkbox item containing the offset and, in org files only, sets each ancestor checkbox from its direct children and recounts each cookie on the path, up to the heading the list is under, over direct children; percentages round down, as org's do. The result is one `SourceEdit` from the first changed byte to the last. `WorkspaceError` gained `unknownFile` and `noCheckbox`. Breaking: the new associated value of `.listItem` and the new `WorkspaceError` cases. The incremental-analysis property test now mixes in checkbox and cookie pieces. 250 source files, 3527 regions, 8316 lines, all at 100% coverage.
+
+## Phase M: File tags and public plain text
+
+Extends Phase B's metadata. Version 0.18.0.
+
+`Metadata.fields` is a dictionary with lowercased keys, so a file with two `#+FILETAGS:` lines keeps only the last one, and the value stays one raw string.
+
+Tasks:
+
+- [ ] `IntertextCore`: `tags: [String]` on `Metadata`, the merged tags of every org `#+FILETAGS:` line in source order, without colons; for Markdown, a front-matter `tags` value split on commas and trimmed
+- [ ] `IntertextCore`: move the `plainText` extension on `[Inline]` from `IntertextIndex` to `IntertextCore` and make it public, unchanged in behavior
+- [ ] `IntertextCore`: `public var plainText: String` on `Document`, the reader's text of all blocks in order, one block per line, code block bodies included, raw blocks left out
+
+Tests: two `#+FILETAGS:` lines give the union of their tags in order; `IntertextIndex` behaves exactly as before, its tests unchanged; `Document.plainText` of an org note with a title keyword and the list `- [ ] Milk`, `- [X] Bread`, `- [ ] Potatoes, 2 kg` equals `Milk\nBread\nPotatoes, 2 kg` (the title lives in metadata).
+
+## Phase N: Typography properties
+
+Extends Phase A's style resolution. Version 0.19.0.
+
+`TextStyle` holds only family, size, weight, line height, and tracking; `BlockStyle` only margins, indent, and transclusion display. Frontends also need figures, ligatures, alignment, and hyphenation per selector, for example hyphenated body text with old-style figures and code without ligatures or hyphenation.
+
+Tasks:
+
+- [ ] `IntertextStyle`: `NumberStyle` (`.lining`, `.oldStyle`) and `ligatures: Bool` on `TextStyle` and `TextStyleOverrides`. Both inherit like the other text properties. Built-in default: `.lining`, `true`
+- [ ] `IntertextStyle`: `TextAlignment` (`.natural`, `.justified`) and `hyphenation: Bool` on `BlockStyle` and `BlockStyleOverrides`. They don't inherit, like the other block properties. Built-in default: `.natural`, `false`
+- [ ] `IntertextStyle`: document reserved family names in `TextStyle`'s DocC comment: `System` (default), `System Serif`, and `System Mono` name the platform's system designs, which frontends map themselves
+- [ ] extend `merging(_:)` and `applied(to:)`; update `StyledDocument` and `PresentationRun` tests
+
+Tests: a theme rule on `.codeBlock` that turns ligatures off wins over a document rule that turns them on; a paragraph inside a list item does not inherit the list's alignment; existing themes resolve to the same values as before for every old property.
 
 ## Decisions to settle along the way
 

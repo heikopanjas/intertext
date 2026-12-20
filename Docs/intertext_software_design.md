@@ -1076,7 +1076,7 @@ Status: done. Since v0.7.0, org keywords and file-level properties, and Markdown
 
 ### Phase 2: Minimal parsers
 
-Status: done. Lists, emphasis, and inline code were added beyond this list.
+Status: done. Lists, emphasis, and inline code were added beyond this list. Since v0.17.0, list items carry checkboxes (org `[ ]`, `[X]`, `[x]`, `[-]`; GitHub task lists `[ ]`, `[x]`), and org headings and list items carry statistics cookies (`[/]`, `[n/m]`, `[%]`, `[n%]`) as their first or last word, both outside the text; see [Phase L](implementation_plan.md#phase-l-checkboxes-and-progress-cookies).
 
 - org headings
 - org paragraphs

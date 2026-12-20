@@ -4,6 +4,32 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.17.0, 17:59 CET, phase l checkboxes and statistics cookies)
+
+- added phases l, m, and n to `Docs/implementation_plan.md`: checkboxes and progress
+  cookies, file tags and public plain text, and typography properties in styles
+- implemented phase l: `CheckboxState` and `ProgressCookie` in `IntertextCore`; `ListItem`
+  gained `checkbox`, `checkboxSpan`, and `progress`, `Heading` gained `progress`, and both
+  shift with incremental analysis
+- the org parser reads `[ ]`, `[X]`, `[x]`, `[-]` after a list marker and cookies as the
+  first or last word of heading titles and item first lines; the markdown parser reads
+  github task lists; checkbox and cookie bytes stay out of the text and round trips stay
+  exact
+- a trailing cookie on an item's first line splits the paragraph's inline parse in two, so
+  inline spans keep counting from the source
+- the presentation adds `checkbox` to `PresentationContainer.listItem`, hides the bytes, and
+  extends an item's first block back over its checkbox and a leading cookie, so a caret
+  there snaps into the text as inside `**`
+- `Workspace.toggleCheckbox(in:at:)` returns one edit that toggles the innermost checkbox
+  item at an offset and, in org files, sets parent checkboxes from their direct children and
+  recounts every cookie up to the heading; `WorkspaceError` gained `unknownFile` and
+  `noCheckbox`; a host test applies and undoes the toggle as one change set
+- the incremental analysis property test mixes in checkbox and cookie pieces; coverage stays
+  at 100% (250 source files, 3527 regions, 8316 lines)
+- breaking: `PresentationContainer.listItem` has a new associated value and `WorkspaceError`
+  has new cases
+- version bump: 0.16.1 to 0.17.0 (MINOR - new api and breaking changes before 1.0)
+
 ### 2026-12-20 (v0.16.1, 16:51 CET, compile under xcode's build system)
 
 - `DocumentAnalyzer+Update.swift` gave the spliced segment array an explicit

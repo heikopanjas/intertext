@@ -16,6 +16,7 @@ extension Normalizer {
                         tags: heading.tags,
                         id: identity.id,
                         customID: heading.propertyDrawer?.properties.last(where: { $0.name.uppercased() == "CUSTOM_ID" })?.value,
+                        progress: heading.progress,
                         span: heading.span
                     ))
                 return (block, BlockOrigin(span: heading.span, inlines: Self.orgInlineOrigins(heading.title)), identity.diagnostics)
@@ -62,7 +63,7 @@ extension Normalizer {
                         diagnostics.append(contentsOf: nodeDiagnostics)
                     }
                     origins.append(BlockOrigin(span: item.span, children: itemOrigins))
-                    return ListItem(blocks: itemBlocks, span: item.span)
+                    return ListItem(blocks: itemBlocks, checkbox: item.checkbox, checkboxSpan: item.checkboxSpan, progress: item.progress, span: item.span)
                 }
                 let kind: ListKind
                 switch list.kind {

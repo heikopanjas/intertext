@@ -16,14 +16,16 @@ struct IncrementalAnalysisTests {
     private static let markdownPieces = [
         "# Heading *one*\n", "Some **strong** text\nwrapped here.\n", "\n", "\n\n", "- item\n- item two\n  - nested\n", "1. first\n2. second\n",
         "```swift\nlet a = 1\n\nlet b = 2\n```\n", "```\nnever closed\n", "<!-- id: p1 -->\n", "Para <!-- id: p2 -->\n", "> quote line\n",
-        "[T](t.md) <!-- transclude -->\n", "  indented para\n", "crlf line\r\n", "é accents ü\n", "---\n", "    code-ish\n", "- [link](x.md#a)\n\n  more\n"
+        "[T](t.md) <!-- transclude -->\n", "  indented para\n", "crlf line\r\n", "é accents ü\n", "---\n", "    code-ish\n", "- [link](x.md#a)\n\n  more\n", "- [ ] task\n",
+        "- [x] done\n  - [ ] sub\n"
     ]
     private static let orgPieces = [
-        "* Heading /one/\n", "Some *strong* text\nwrapped here.\n", "\n", "\n\n", "- item\n- item two\n  - nested\n", "#+NAME: named\n", "#+ATTR_INTERTEXT: :id f1\n",
+        "* Heading /one/\n", "Some *strong* text\nwrapped here.\n", "\n", "\n\n", "- item\n- item two\n  - nested\n", "- [-] g [1/2]\n  - [X] a\n", "** h [50%] :t:\n", "#+NAME: named\n",
+        "#+ATTR_INTERTEXT: :id f1\n",
         "#+BEGIN_SRC swift\nlet a = 1\n#+END_SRC\n", "#+BEGIN_SRC\nnever closed\n", ":PROPERTIES:\n:ID: x\n:END:\n", "#+TITLE: Title\n", "** TODO Task :tag:\n",
         "SCHEDULED: <2026-12-03>\n", "#+TRANSCLUDE: [[file:t.org]]\n", "crlf line\r\n", "é accents ü\n", ":END:\n", "1. first\n"
     ]
-    private static let insertions = ["x", "\n", "\n\n", "# ", "* ", "- ", "```", "#+END_SRC\n", ":END:\n", "<!-- id: z -->", "**", "  ", "é", "\r\n", "---\n", ""]
+    private static let insertions = ["x", "[ ] ", "[X]", "[1/2]", "\n", "\n\n", "# ", "* ", "- ", "```", "#+END_SRC\n", ":END:\n", "<!-- id: z -->", "**", "  ", "é", "\r\n", "---\n", ""]
 
     private func document(_ text: String, format: SourceFormat, revision: Int = 0) -> SourceDocument {
         return PresentationFixture.document(text, format: format, revision: revision)

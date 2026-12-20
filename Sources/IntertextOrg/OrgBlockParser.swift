@@ -163,39 +163,55 @@ struct OrgBlockParser {
         let restStart = scanner.location
         let restStartIndex = scanner.index
 
-        var words: [(text: Substring, endIndex: Substring.Index, start: SourceLocation, end: SourceLocation)] = []
+        var words: [HeadingWord] = []
         while scanner.isAtEnd == false {
             scanner.advance(while: { $0 == " " })
             guard scanner.isAtEnd == false else {
                 break
             }
             let wordStart = scanner.location
+            let wordStartIndex = scanner.index
             let wordText = scanner.advance(while: { $0 != " " })
-            words.append((wordText, scanner.index, wordStart, scanner.location))
+            words.append(HeadingWord(text: wordText, startIndex: wordStartIndex, endIndex: scanner.index, start: wordStart, end: scanner.location))
         }
-        let restSpan = SourceSpan(start: restStart, end: scanner.location)
 
+        // Tags end the line; a statistics cookie starts or ends what remains. Both stay out of the title.
+        var titleWords = ArraySlice(words)
         var tags: [String] = []
         var tagsSpan: SourceSpan?
-        let titleText: Substring
-        let titleSpan: SourceSpan
-
         if let lastWord = words.last, let parsedTags = Self.parseTagsRun(lastWord.text) {
             tags = parsedTags
             tagsSpan = SourceSpan(start: lastWord.start, end: lastWord.end)
-            if words.count == 1 {
-                titleText = line.text[restStartIndex ..< restStartIndex]
-                titleSpan = SourceSpan(start: restStart, end: restStart)
-            }
-            else {
-                let priorWord = words[words.count - 2]
-                titleText = line.text[restStartIndex ..< priorWord.endIndex]
-                titleSpan = SourceSpan(start: restStart, end: priorWord.end)
-            }
+            titleWords = titleWords.dropLast()
+        }
+        var progress: ProgressCookie?
+        var trimsStart = false
+        if let first = titleWords.first, let kind = ProgressCookie.kind(of: first.text) {
+            progress = ProgressCookie(kind: kind, span: SourceSpan(start: first.start, end: first.end))
+            titleWords = titleWords.dropFirst()
+            trimsStart = true
+        }
+        else if let last = titleWords.last, let kind = ProgressCookie.kind(of: last.text) {
+            progress = ProgressCookie(kind: kind, span: SourceSpan(start: last.start, end: last.end))
+            titleWords = titleWords.dropLast()
+        }
+        let trimsEnd = titleWords.endIndex != words.endIndex
+
+        let titleText: Substring
+        let titleSpan: SourceSpan
+        if let first = titleWords.first, let last = titleWords.last {
+            let startIndex = trimsStart == true ? first.startIndex : restStartIndex
+            let endIndex = trimsEnd == true ? last.endIndex : scanner.index
+            titleText = line.text[startIndex ..< endIndex]
+            titleSpan = SourceSpan(start: trimsStart == true ? first.start : restStart, end: trimsEnd == true ? last.end : scanner.location)
+        }
+        else if trimsStart == true || trimsEnd == true {
+            titleText = line.text[restStartIndex ..< restStartIndex]
+            titleSpan = SourceSpan(start: restStart, end: restStart)
         }
         else {
             titleText = line.text[restStartIndex ..< scanner.index]
-            titleSpan = restSpan
+            titleSpan = SourceSpan(start: restStart, end: scanner.location)
         }
 
         let title: [OrgInline] = titleText.isEmpty == true ? [] : OrgInlineParser.parse(titleText, startingAt: titleSpan.start)
@@ -209,9 +225,19 @@ struct OrgBlockParser {
             titleSpan: titleSpan,
             tags: tags,
             tagsSpan: tagsSpan,
+            progress: progress,
             span: line.span,
             fullSpan: line.fullSpan
         )
+    }
+
+    /// One space-separated word of a heading line after the TODO keyword.
+    private struct HeadingWord {
+        let text: Substring
+        let startIndex: Substring.Index
+        let endIndex: Substring.Index
+        let start: SourceLocation
+        let end: SourceLocation
     }
 
     private static func parseTagsRun(_ text: Substring) -> [String]? {
@@ -497,6 +523,61 @@ struct OrgBlockParser {
         )
     }
 
+    /// The checkbox `text` starts with: `[ ]`, `[X]`, `[x]`, or `[-]`, followed by a space or
+    /// the end of the line.
+    private static func checkbox(at text: Substring) -> CheckboxState? {
+        let characters = Array(text.prefix(4))
+        guard characters.count >= 3, characters[0] == "[", characters[2] == "]", characters.count == 3 || characters[3] == " " else {
+            return nil
+        }
+        switch characters[1] {
+            case " ":
+                return .unchecked
+            case "X", "x":
+                return .checked
+            case "-":
+                return .partial
+            default:
+                return nil
+        }
+    }
+
+    /// The statistics cookie of a list item's first line, as its first or last word, and the
+    /// line's content without it, starting at `scanner`. A leading cookie moves the content's
+    /// start past it. A trailing one splits the line: `head` is the text before it, and the
+    /// fragment is what follows it, so continuation lines still join contiguously.
+    private static func firstLineContent(
+        of line: SourceLine,
+        from scanner: inout SourceScanner
+    ) -> (progress: ProgressCookie?, head: ContentFragment?, fragment: ContentFragment) {
+        var wordScanner = scanner
+        var words: [(start: SourceScanner, end: SourceScanner, text: Substring)] = []
+        while wordScanner.isAtEnd == false {
+            let start = wordScanner
+            let text = wordScanner.advance(while: { $0 != " " })
+            words.append((start, wordScanner, text))
+            wordScanner.advance(while: { $0 == " " })
+        }
+        func fragment(from start: SourceScanner) -> ContentFragment {
+            return ContentFragment(
+                text: line.text[start.index...], terminator: line.terminator, span: SourceSpan(start: start.location, end: line.span.end),
+                fullSpanEnd: line.fullSpan.end)
+        }
+        if let first = words.first, let kind = ProgressCookie.kind(of: first.text) {
+            scanner = first.end
+            scanner.advance(while: { $0 == " " })
+            return (ProgressCookie(kind: kind, span: SourceSpan(start: first.start.location, end: first.end.location)), nil, fragment(from: scanner))
+        }
+        guard words.count >= 2, let last = words.last, let kind = ProgressCookie.kind(of: last.text) else {
+            return (nil, nil, fragment(from: scanner))
+        }
+        let prior = words[words.count - 2].end
+        let head = ContentFragment(
+            text: line.text[scanner.index ..< prior.index], terminator: "", span: SourceSpan(start: scanner.location, end: prior.location),
+            fullSpanEnd: prior.location)
+        return (ProgressCookie(kind: kind, span: SourceSpan(start: last.start.location, end: last.end.location)), head, fragment(from: last.end))
+    }
+
     /// `markerLine`/`marker` are the caller's already-peeked,
     /// already-confirmed-item-starting line and its marker; this function
     /// advances the reader past everything belonging to this one item —
@@ -517,25 +598,38 @@ struct OrgBlockParser {
         for _ in 0 ..< contentIndent {
             contentScanner.advance()
         }
-        var fragments: [ContentFragment] = [
-            ContentFragment(
-                text: markerLine.text[contentScanner.index...],
-                terminator: markerLine.terminator,
-                span: SourceSpan(start: contentScanner.location, end: markerLine.span.end),
-                fullSpanEnd: markerLine.fullSpan.end
-            )
-        ]
+        var checkbox: CheckboxState?
+        var checkboxSpan: SourceSpan?
+        if let state = Self.checkbox(at: markerLine.text[contentScanner.index...]) {
+            let checkboxStart = contentScanner.location
+            for _ in 0 ..< 3 {
+                contentScanner.advance()
+            }
+            checkbox = state
+            checkboxSpan = contentScanner.span(from: checkboxStart)
+            contentScanner.advance(while: { $0 == " " })
+        }
+        let (progress, head, firstFragment) = Self.firstLineContent(of: markerLine, from: &contentScanner)
+        // A cookie that ends the first line splits it: the text before the cookie is parsed on its own, so the paragraph's
+        // inlines skip the cookie's bytes while every later position still counts from the source.
+        var headFragment = head
+        var fragments: [ContentFragment] = [firstFragment]
 
         func flushParagraph() {
-            guard fragments.isEmpty == false else {
+            let groups = (headFragment.map { [[$0]] } ?? []) + (fragments.isEmpty == true ? [] : [fragments])
+            headFragment = nil
+            fragments = []
+            let joined = groups.map(Self.joinFragments)
+            guard let first = joined.first, let last = joined.last, joined.contains(where: { $0.text.isEmpty == false }) == true else {
                 return
             }
-            let (text, span, fullSpan) = Self.joinFragments(fragments)
-            if text.isEmpty == false {
-                let inlines = OrgInlineParser.parse(Substring(text), startingAt: span.start)
-                blocks.append(.paragraph(OrgParagraph(inlines: inlines, span: span, fullSpan: fullSpan)))
+            var inlines: [OrgInline] = []
+            for part in joined where part.text.isEmpty == false {
+                inlines += OrgInlineParser.parse(Substring(part.text), startingAt: part.span.start)
             }
-            fragments = []
+            let span = SourceSpan(start: first.span.start, end: last.span.end)
+            let fullSpan = SourceSpan(start: first.span.start, end: last.fullSpan.end)
+            blocks.append(.paragraph(OrgParagraph(inlines: inlines, span: span, fullSpan: fullSpan)))
         }
 
         loop: while true {
@@ -588,6 +682,9 @@ struct OrgBlockParser {
             markerSpan: marker.markerSpan,
             indent: itemIndent,
             contentIndent: contentIndent,
+            checkbox: checkbox,
+            checkboxSpan: checkboxSpan,
+            progress: progress,
             blocks: blocks,
             span: SourceSpan(start: markerLine.span.start, end: lastConsumedLine.span.end),
             fullSpan: SourceSpan(start: markerLine.fullSpan.start, end: lastConsumedLine.fullSpan.end)

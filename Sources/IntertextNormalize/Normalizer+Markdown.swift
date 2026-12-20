@@ -116,7 +116,8 @@ extension Normalizer {
             diagnostics.append(contentsOf: nodeDiagnostics)
         }
         let identity = self.validatedID(candidates, carrier: "list item id comment")
-        return (ListItem(blocks: blocks, id: identity.id, span: item.span), BlockOrigin(span: item.span, children: origins), diagnostics + identity.diagnostics)
+        let normalized = ListItem(blocks: blocks, id: identity.id, checkbox: item.checkbox, checkboxSpan: item.checkboxSpan, span: item.span)
+        return (normalized, BlockOrigin(span: item.span, children: origins), diagnostics + identity.diagnostics)
     }
 
     /// A paragraph holding one link and a transclusion marker, apart from spaces, is a

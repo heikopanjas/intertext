@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.16.1). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.17.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may
@@ -28,12 +28,17 @@ the parser, decide its font, size, weight, and spacing.
 - **Shared semantic model.** Both formats normalize into one `Document` of blocks and inlines,
   so equivalent org and Markdown documents produce the same structure.
 - **Supported constructs** in both formats:
-  - headings (org TODO keywords and tags included)
+  - headings (org TODO keywords, tags, and statistics cookies included)
   - paragraphs
   - links
   - code blocks (org `#+BEGIN_SRC`, Markdown fenced)
-  - nested ordered and unordered lists
+  - nested ordered and unordered lists, with checkboxes (org `[ ]`, `[X]`, `[-]`; GitHub task
+    lists) and org statistics cookies such as `[2/3]`
   - nested emphasis, strong, and inline code; org underline, strikethrough, and verbatim
+- **Checkboxes.** List items carry their checkbox state, and org headings and list items
+  their statistics cookie, outside the item and title text. `toggleCheckbox(in:at:)`
+  returns one edit that ticks an item and, in org files, updates every parent checkbox and
+  recounts every cookie up to the heading.
 - **Metadata and IDs.** org `#+KEY:` keywords and the file-level property drawer, and
   Markdown front matter (a flat YAML subset, read without a YAML dependency), fill the
   document's metadata. Stable IDs come from org `:ID:` properties, front matter `id`, and a
@@ -255,7 +260,7 @@ print(live.isDirty(note))  // false
 | `IntertextIndex` | Incremental, format-free index: link resolution, backlinks, broken links, ID claims |
 | `IntertextReferences` | Resolved transclusion references (data model) |
 | `IntertextEditor` | Editing sessions: commands, change sets, undo history, and per-view selections; plus the `EditorModel` data model |
-| `IntertextWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, and transclusion expansion |
+| `IntertextWorkspace` | Parses, normalizes, and indexes workspace files; ID insertion, link creation, move plans, transclusion expansion, and checkbox toggling |
 | `IntertextPresentation` | Analysis adapter and presentation snapshots: styled runs, containers, decorations, source mappings, and incremental updates |
 | `IntertextText` | Source text storage: immutable snapshots, line lookup, and offset, location, and LSP position conversions |
 | `IntertextCode` | Languages by file name, comment syntax, and the `intertext-id:` marker of source code files |

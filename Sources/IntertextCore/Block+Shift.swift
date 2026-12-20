@@ -4,6 +4,7 @@ extension Block {
         switch self {
             case .heading(var heading):
                 heading.title = heading.title.map { $0.shifted(by: shift) }
+                heading.progress = heading.progress?.shifted(by: shift)
                 heading.span = shift.apply(to: heading.span)
                 return .heading(heading)
             case .paragraph(var paragraph):
@@ -14,6 +15,8 @@ extension Block {
                 list.items = list.items.map { item in
                     var item = item
                     item.blocks = item.blocks.map { $0.shifted(by: shift) }
+                    item.checkboxSpan = shift.apply(to: item.checkboxSpan)
+                    item.progress = item.progress?.shifted(by: shift)
                     item.span = shift.apply(to: item.span)
                     return item
                 }
@@ -40,5 +43,12 @@ extension Block {
                 raw.span = shift.apply(to: raw.span)
                 return .raw(raw)
         }
+    }
+}
+
+extension ProgressCookie {
+    /// This cookie with its span moved by `shift`.
+    package func shifted(by shift: SourceShift) -> ProgressCookie {
+        return ProgressCookie(kind: self.kind, span: shift.apply(to: self.span))
     }
 }

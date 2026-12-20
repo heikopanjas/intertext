@@ -15,6 +15,7 @@ func stripSpans(_ block: Block) -> Block {
                     title: heading.title.map(stripSpans),
                     todoKeyword: heading.todoKeyword,
                     tags: heading.tags,
+                    progress: heading.progress.map { ProgressCookie(kind: $0.kind) },
                     span: nil
                 ))
         case .paragraph(let paragraph):
@@ -42,7 +43,7 @@ func stripSpans(_ block: Block) -> Block {
 }
 
 private func stripSpans(_ item: ListItem) -> ListItem {
-    return ListItem(blocks: item.blocks.map(stripSpans), span: nil)
+    return ListItem(blocks: item.blocks.map(stripSpans), checkbox: item.checkbox, progress: item.progress.map { ProgressCookie(kind: $0.kind) }, span: nil)
 }
 
 func stripSpans(_ inline: Inline) -> Inline {

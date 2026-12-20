@@ -12,6 +12,9 @@ public struct Heading: Sendable, Equatable {
     public var id: String?
     /// org's `CUSTOM_ID` property, a local anchor for `::#name` links. `nil` when absent.
     public var customID: String?
+    /// org's statistics cookie at the start or end of the title, which is not part of
+    /// `title`; `nil` when absent.
+    public var progress: ProgressCookie?
     public var span: SourceSpan?
 
     public init(
@@ -21,6 +24,7 @@ public struct Heading: Sendable, Equatable {
         tags: [String] = [],
         id: String? = nil,
         customID: String? = nil,
+        progress: ProgressCookie? = nil,
         span: SourceSpan? = nil
     ) {
         self.level = level
@@ -29,6 +33,7 @@ public struct Heading: Sendable, Equatable {
         self.tags = tags
         self.id = id
         self.customID = customID
+        self.progress = progress
         self.span = span
     }
 }

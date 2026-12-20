@@ -16,6 +16,8 @@ public struct OrgHeading: Sendable, Equatable {
     public var tags: [String]
     /// Covers the whole `:a:b:` run, when present.
     public var tagsSpan: SourceSpan?
+    /// A statistics cookie as the first or last word of the title, outside `title`.
+    public var progress: ProgressCookie?
     /// The planning line directly after the heading line, when present.
     public var planning: OrgPlanning?
     /// The property drawer directly after the heading line or its planning line, when present.
@@ -35,6 +37,7 @@ public struct OrgHeading: Sendable, Equatable {
         titleSpan: SourceSpan,
         tags: [String] = [],
         tagsSpan: SourceSpan? = nil,
+        progress: ProgressCookie? = nil,
         planning: OrgPlanning? = nil,
         propertyDrawer: OrgPropertyDrawer? = nil,
         span: SourceSpan,
@@ -48,6 +51,7 @@ public struct OrgHeading: Sendable, Equatable {
         self.titleSpan = titleSpan
         self.tags = tags
         self.tagsSpan = tagsSpan
+        self.progress = progress
         self.planning = planning
         self.propertyDrawer = propertyDrawer
         self.span = span
