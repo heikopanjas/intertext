@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-20 15:56 CET (v0.16.0)
+**Last updated:** 2026-12-20 16:51 CET (v0.16.1)
 
 <!-- {preamble} -->
 
@@ -469,7 +469,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.16.0 (246 source files, 3370 regions, 7976 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.16.1 (246 source files, 3370 regions, 7978 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing
@@ -507,6 +507,8 @@ Documentation lives next to what it describes: API docs in the source, architect
 
 Load the `swift-coding-conventions` skill before writing, reviewing, or refactoring Swift code.
 Load the `swift-build-commands` skill when building or running the project.
+
+Sources must also compile under Xcode's build system, which apps built with XcodeGen or Xcode use, not only under `swift build`. Its type checker can reject expressions the command line accepts, such as an `Array` plus `ArraySlice` sum without an explicit type; check with `xcodebuild -scheme Intertext-Package -destination 'platform=macOS,arch=arm64' build` when in doubt.
 
 Formatting follows `.swift-format` and is enforced by CI. Before asking for a commit, run
 `swift format format --in-place --recursive Sources Tests Benchmarks Package.swift`, then confirm

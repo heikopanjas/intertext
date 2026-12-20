@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.16.0). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.16.1). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may

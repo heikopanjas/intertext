@@ -149,7 +149,9 @@ extension DocumentAnalyzer {
         let derivation = SnapshotDerivation(
             previousRevision: snapshot.revision, removedBlocks: first + prefix ..< first + old.count - suffix,
             insertedBlocks: first + prefix ..< first + new.count - suffix)
-        let segments = Array(snapshot.segments[..<replaced.lowerBound]) + fresh + snapshot.segments[replaced.upperBound...]
+        // The explicit type and the second Array(...) keep Xcode's build system from finding the expression ambiguous between
+        // Array and ArraySlice; SwiftPM's command line accepts it either way.
+        let segments: [PresentationSegment] = Array(snapshot.segments[..<replaced.lowerBound]) + fresh + Array(snapshot.segments[replaced.upperBound...])
         return PresentationSnapshot(
             document: snapshot.document, revision: revision, segments: segments, startLine: snapshot.starts[0].line, isSegmented: true, derivation: derivation)
     }

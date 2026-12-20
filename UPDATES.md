@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.16.1, 16:51 CET, compile under xcode's build system)
+
+- `DocumentAnalyzer+Update.swift` gave the spliced segment array an explicit
+  `[PresentationSegment]` type and wrapped the trailing slice in `Array(...)`
+- rationale: `xcodebuild`, which apps built with XcodeGen use for their package
+  dependencies, rejected the untyped `Array` plus `ArraySlice` sum as ambiguous, while
+  `swift build` accepted it; the internote app could not build intertext at all
+- `AGENTS.md` notes that sources must compile under xcode's build system too, with the
+  `xcodebuild` command to check it; behavior is unchanged and coverage stays at 100%
+- version bump: 0.16.0 to 0.16.1 (PATCH - build fix, no API change)
+
 ### 2026-12-20 (v0.16.0, 15:56 CET, rename project to intertext)
 
 - renamed the package and library product from `Squid` to `Intertext`, every source and
