@@ -362,6 +362,32 @@ struct OrgInlineParserTests {
         #expect(text.text == "it")
     }
 
+    /// The spans of all emphasis and literals in a source, outermost first, as Emacs's org-element finds them.
+    @Test(arguments: [
+        ("/*b*/", ["/*b*/", "*b*"]), ("*/b/*", ["*/b/*", "/b/"]), ("a /*b* c/ d", ["/*b* c/", "*b*"]), ("a /b *c*/ d", ["/b *c*/", "*c*"]),
+        ("_/*x*/_", ["_/*x*/_", "/*x*/", "*x*"]), ("+*x*+.", ["+*x*+", "*x*"]), ("/~x~/", ["/~x~/", "~x~"]), ("~/x/~", ["~/x/~"]),
+        ("/a/*b*", []), ("*a*/b/", []), ("a/*b*/", []), ("/*b*/c", [])
+    ])
+    func markersMayTouchTheOnesAroundThem(source: String, expected: [String]) {
+        func spans(_ inlines: [OrgInline]) -> [String] {
+            return inlines.flatMap { inline -> [String] in
+                switch inline {
+                    case .emphasis(let emphasis):
+                        return [Self.text(emphasis.span, of: source)] + spans(emphasis.children)
+                    case .literal(let literal):
+                        return [Self.text(literal.span, of: source)]
+                    case .text, .link:
+                        return []
+                }
+            }
+        }
+        #expect(spans(self.parse(source)) == expected)
+    }
+
+    private static func text(_ span: SourceSpan, of source: String) -> String {
+        return String(decoding: Array(source.utf8)[span.start.utf8Offset ..< span.end.utf8Offset], as: UTF8.self)
+    }
+
     @Test
     func firstMatchingCloserEndsTheSpanEvenWithMoreOfTheSameMarkerLater() {
         // The closer test runs before dispatch, so the first "*ab*" closes

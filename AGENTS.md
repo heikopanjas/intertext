@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-20 23:34 CET (v0.20.0)
+**Last updated:** 2026-12-27 18:43 CET (v0.20.1)
 
 <!-- {preamble} -->
 
@@ -446,12 +446,15 @@ testing, and concurrency skills) live in `.claude/skills/`.
   their scanner with `SourceScanner(regionText, startingAt: regionAbsoluteStart)` and only ever
   increment. Never build a `SourceLocation` by adding to another's `utf8Offset` — that's the
   one pattern change here from Phase 1
+- **Emphasis content is a region of its own:** in `OrgInlineParser`, a marker at the very start or end of
+  another emphasis's content needs no white space or punctuation beside it, so `/*both*/` is bold
+  italic, as in Emacs's org-element (checked against org 9.8.7)
 - CRLF/CR line endings are normalized to `\n` in `Document` (prose and code text) by
   `Normalizer`; the syntax tree stays byte-exact. Checking for `\r` with `text.contains("\r")`
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 253 files and `Tests/` 106 as of v0.20.0, after Phase O added
+  per-file rule** (`Sources/` 253 files and `Tests/` 106 as of v0.20.1, after Phase O added
   emphasis properties). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
@@ -491,7 +494,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.20.0 (253 source files, 3573 regions, 8441 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.20.1 (253 source files, 3573 regions, 8441 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

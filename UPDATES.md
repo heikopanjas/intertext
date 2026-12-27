@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.20.1, 18:43 CET, touching emphasis markers)
+
+- fixed: emphasis and literals whose markers touch the ones around them, such as `/*both*/`,
+  `_/*x*/_`, or `/~code~/`, were read as the outer one with the inner markers as text; org reads
+  the content of emphasis as a region of its own, where a marker may stand at the start and end
+- rationale: found in internote, where a word can't be bold and italic without this
+- the expected spans in the new tests come from emacs's org-element, org 9.8.7
+- coverage stays at 100% (253 source files, 3573 regions, 8441 lines)
+- version bump: 0.20.0 to 0.20.1 (PATCH - bug fix)
+
 ### 2026-12-20 (v0.20.0, 23:34 CET, phase o emphasis properties)
 
 - implemented phase o: `italic`, `underline`, and `strikethrough` on `TextStyle` and

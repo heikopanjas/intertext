@@ -21,6 +21,8 @@ enum OrgInlineParser {
     /// like Markdown's `**`, so the character alone identifies a marker.
     private struct OpenDelimiter: Equatable {
         let character: Character
+        /// Where the enclosing emphasis's content starts.
+        let contentStart: Substring.Index
     }
 
     /// Characters org-mode allows immediately before an opening marker,
@@ -70,7 +72,7 @@ enum OrgInlineParser {
 
             if let marker = scanner.current.flatMap(OrgLiteralMarker.init(character:)) {
                 let beforeAttempt = scanner
-                if let literal = Self.parseLiteral(&scanner, marker: marker) {
+                if let literal = Self.parseLiteral(&scanner, marker: marker, within: open) {
                     Self.commit(.literal(literal), into: &result, runStart: &runStart, runStartIndex: &runStartIndex, before: beforeAttempt, in: scanner)
                     continue
                 }
@@ -189,7 +191,7 @@ enum OrgInlineParser {
         // loop would have broken on it first. That is also what keeps
         // recursion bounded: a marker can only be pushed once at a time, and
         // there are exactly four org markers, so depth never exceeds 4.
-        guard Self.hasValidOrgPreChar(scanner) else {
+        guard Self.hasValidOrgPreChar(scanner, within: open) else {
             return nil
         }
 
@@ -211,7 +213,7 @@ enum OrgInlineParser {
         let contentStart = scanner.location
         let contentStartIndex = scanner.index
         var innerOpen = open
-        innerOpen.append(OpenDelimiter(character: character))
+        innerOpen.append(OpenDelimiter(character: character, contentStart: contentStartIndex))
         let children = Self.parseInlines(&scanner, within: innerOpen)
 
         guard scanner.current == character else {
@@ -223,7 +225,7 @@ enum OrgInlineParser {
 
         let contentEnd = scanner.location
         scanner.advance()  // closing marker
-        guard Self.hasValidOrgPostChar(scanner) else {
+        guard Self.hasValidOrgPostChar(scanner, within: open) else {
             return nil
         }
 
@@ -240,9 +242,9 @@ enum OrgInlineParser {
     /// `parseEmphasis`. Unlike emphasis, the content is never re-parsed as
     /// inline nodes — org keeps it byte-for-byte, so e.g. `~[[a][b]]~` never
     /// parses a link.
-    private static func parseLiteral(_ scanner: inout SourceScanner, marker: OrgLiteralMarker) -> OrgLiteral? {
+    private static func parseLiteral(_ scanner: inout SourceScanner, marker: OrgLiteralMarker, within open: [OpenDelimiter]) -> OrgLiteral? {
         let character = marker.character
-        guard Self.hasValidOrgPreChar(scanner) else {
+        guard Self.hasValidOrgPreChar(scanner, within: open) else {
             return nil
         }
 
@@ -266,23 +268,25 @@ enum OrgInlineParser {
         let contentEnd = scanner.location
         let text = String(scanner.text[contentStartIndex ..< scanner.index])
         scanner.advance()  // closing marker
-        guard Self.hasValidOrgPostChar(scanner) else {
+        guard Self.hasValidOrgPostChar(scanner, within: open) else {
             return nil
         }
 
         return OrgLiteral(marker: marker, text: text, contentSpan: SourceSpan(start: contentStart, end: contentEnd), span: SourceSpan(start: start, end: scanner.location))
     }
 
-    private static func hasValidOrgPreChar(_ scanner: SourceScanner) -> Bool {
-        guard scanner.index > scanner.text.startIndex else {
+    /// Emphasis content is a region of its own, as in Emacs: a marker at its start or end needs no other character beside it, so
+    /// `/*both*/` is bold italic.
+    private static func hasValidOrgPreChar(_ scanner: SourceScanner, within open: [OpenDelimiter]) -> Bool {
+        guard scanner.index > scanner.text.startIndex, scanner.index != open.last?.contentStart else {
             return true
         }
         let previous = scanner.text[scanner.text.index(before: scanner.index)]
         return previous.isWhitespace == true || Self.emphasisPreChars.contains(previous) == true
     }
 
-    private static func hasValidOrgPostChar(_ scanner: SourceScanner) -> Bool {
-        guard let next = scanner.current else {
+    private static func hasValidOrgPostChar(_ scanner: SourceScanner, within open: [OpenDelimiter]) -> Bool {
+        guard let next = scanner.current, next != open.last?.character else {
             return true
         }
         return next.isWhitespace == true || Self.emphasisPostChars.contains(next) == true
