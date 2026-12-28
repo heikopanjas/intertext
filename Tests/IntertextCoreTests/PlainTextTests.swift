@@ -31,7 +31,11 @@ struct PlainTextTests {
                         ])),
                 .codeBlock(CodeBlock(language: "swift", text: "let a = 1\nlet b = 2\n")),
                 .quote([.paragraph(Paragraph(inlines: [.text("Quoted")]))]),
-                .table(Table(rows: [["a", "b"], ["c", "d"]])),
+                .table(
+                    Table(rows: [
+                        TableRow(.cells([TableCell(inlines: [.text("a")]), TableCell(inlines: [.strong([.text("b")])])])), TableRow(.rule),
+                        TableRow(.cells([TableCell(inlines: [.text("c")]), TableCell(inlines: [.text("d")])]))
+                    ])),
                 .thematicBreak(nil),
                 .transclusion(TransclusionBlock(link: Link(rawDestination: "id:x", label: [.text("Shown")]))),
                 .verbatim(VerbatimBlock(text: "plain\ntext")),

@@ -75,6 +75,23 @@ extension Normalizer {
                 let block = Block.list(ListBlock(kind: kind, items: items, span: list.span))
                 return (block, BlockOrigin(span: list.span, children: origins), diagnostics)
 
+            case .table(let table):
+                let rows = table.rows.map { row -> TableRow in
+                    switch row.content {
+                        case .rule:
+                            return TableRow(.rule, span: row.span)
+                        case .cells(let cells):
+                            return TableRow(.cells(cells.map { TableCell(inlines: self.normalizeOrgInlines($0.inlines), span: $0.span) }), span: row.span)
+                    }
+                }
+                let origins = table.rows.map { row -> BlockOrigin in
+                    guard case .cells(let cells) = row.content else {
+                        return BlockOrigin(span: row.span)
+                    }
+                    return BlockOrigin(span: row.span, children: cells.map { BlockOrigin(span: $0.span, inlines: Self.orgInlineOrigins($0.inlines)) })
+                }
+                return (.table(Table(rows: rows, span: table.span)), BlockOrigin(span: table.span, children: origins), [])
+
             case .keyword:
                 // Document keywords become metadata (see `orgDocumentHeader`); attached
                 // affiliated keywords annotate the next block in `normalize(org:)`.

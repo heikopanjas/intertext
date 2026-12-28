@@ -419,7 +419,7 @@ Do not implement all of org-mode at once.
 
 **Later subset:**
 
-- tables
+- tables (rows, rules, and cells implemented in v0.21.0; formulas, names, and IDs are not)
 - timestamps
 - clock entries
 - macros
@@ -486,6 +486,7 @@ public enum StyleSelector: Sendable, Hashable {
     case inlineCode
     case quote
     case list(depth: Int)
+    case table
     case orgTodoKeyword(String)
     case orgPropertyDrawer
     case transclusion(TransclusionTargetKind)

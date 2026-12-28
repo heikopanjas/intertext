@@ -6,7 +6,8 @@ public enum PresentationBlockKind: Sendable, Hashable {
     /// A transclusion's own line: its runs are the link label. The transcluded content
     /// follows as generated blocks inside a `.transclusion` container.
     case transclusion
-    case table
+    /// A table, with one row per line of its source. Its runs are those of all cells, in order.
+    case table(rows: [PresentationTableRow])
     case thematicBreak
     /// A plain text document's text, exactly as written.
     case verbatim

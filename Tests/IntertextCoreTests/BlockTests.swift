@@ -64,8 +64,8 @@ struct BlockTests {
         #expect(ListKind.ordered(start: 1) != ListKind.unordered)
         #expect(ListKind.ordered(start: 1) != ListKind.ordered(start: 2))
 
-        let table = Table(rows: [["a", "b"]])
-        #expect(table.rows == [["a", "b"]])
+        let table = Table(rows: [TableRow(.cells([TableCell(inlines: [.text("a")])]))])
+        #expect(table.rows.map(\.cells) == [[TableCell(inlines: [.text("a")])]])
 
         let raw = RawBlock(format: .org, text: "raw text")
         #expect(raw.format == .org)

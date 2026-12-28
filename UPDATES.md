@@ -4,6 +4,22 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.21.0, 14:08 CET, phase p org tables)
+
+- implemented phase p: org tables are nodes with rows, rules, and cells whose content is parsed like
+  that of a paragraph, at the top level and in list items; before, every table line was a raw block
+- rationale: text in tables was missing from the plain text used for search, links in them were not
+  indexed or rewritten by moves, and frontends could not lay out columns
+- rows and cells of awkward lines are those of emacs's org-element, org 9.8.7
+- presentation blocks count the runs of each cell instead of holding positions, so blocks an edit
+  only moved still compare equal; the random edits of the incremental tests now include tables
+- a new `.table` style selector; cells inherit its text style
+- breaking: `Table.rows` holds `TableRow`s instead of strings, `PresentationBlockKind.table` has its
+  rows, and `OrgNode` and `StyleSelector` have a new case each
+- left for later: markdown tables, names and ids of tables, and formulas
+- coverage stays at 100% (260 source files, 3642 regions, 8620 lines)
+- version bump: 0.20.1 to 0.21.0 (MINOR - new and changed public api before 1.0)
+
 ### 2026-12-27 (v0.20.1, 18:43 CET, touching emphasis markers)
 
 - fixed: emphasis and literals whose markers touch the ones around them, such as `/*both*/`,

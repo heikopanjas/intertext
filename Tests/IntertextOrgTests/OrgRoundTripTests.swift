@@ -12,7 +12,7 @@ struct OrgRoundTripTests {
         "paragraph one\nstill one\n\nparagraph two",
         "#+BEGIN_SRC swift :results none\nlet x = 1\nlet y = 2\n#+END_SRC\n",
         "#+BEGIN_SRC swift\nunterminated body",
-        "- a list item\n| a | table |\n:PROPERTIES:\n:END:\n# comment\n",
+        "- a list item\n| a | table |\n|---+-\r\n| b\n\t| c |\n:PROPERTIES:\n:END:\n# comment\n",
         "* One\n** Two\n*** Three\n\nText under three.\n",
         "* See [[file:a.org][A]] :ref:\n\nParagraph with [[a link]] inline and [[unterminated\n",
         "no trailing newline",

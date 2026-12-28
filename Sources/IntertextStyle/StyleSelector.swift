@@ -15,6 +15,7 @@ public enum StyleSelector: Sendable, Hashable {
     case strikethrough
     case quote
     case list(depth: Int)
+    case table
     case orgTodoKeyword(String)
     case orgPropertyDrawer
     /// The frame around transcluded content, by what the transclusion targets.

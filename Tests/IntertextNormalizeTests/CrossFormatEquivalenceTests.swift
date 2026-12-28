@@ -48,13 +48,13 @@ struct CrossFormatEquivalenceTests {
         // format's own still-unrecognized construct independently — the
         // point being each raw block remembers which source language it
         // came from, not that the two inputs are textually identical.
-        let org = try self.normalizeOrg("| a | table |")
+        let org = try self.normalizeOrg("# a comment")
         guard case .raw(let orgRaw) = org.blocks[0] else {
             Issue.record("expected .raw for org")
             return
         }
         #expect(orgRaw.format == .org)
-        #expect(orgRaw.text == "| a | table |")
+        #expect(orgRaw.text == "# a comment")
 
         let markdown = try self.normalizeMarkdown("> a quote")
         guard case .raw(let markdownRaw) = markdown.blocks[0] else {

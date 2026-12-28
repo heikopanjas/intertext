@@ -27,7 +27,7 @@ func stripSpans(_ block: Block) -> Block {
         case .quote(let blocks):
             return .quote(blocks.map(stripSpans))
         case .table(let table):
-            return .table(Table(rows: table.rows, span: nil))
+            return .table(Table(rows: table.rows.map { TableRow($0.content) }, span: nil))
         case .thematicBreak:
             return .thematicBreak(nil)
         case .transclusion(let transclusion):

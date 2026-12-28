@@ -84,8 +84,16 @@ public struct Theme: Sendable, Equatable {
                 let styles = self.resolvedStyles(for: .quote, inherited: inherited)
                 return StyledBlock(
                     textStyle: styles.text, blockStyle: styles.block, children: self.styledBlocks(blocks, inherited: styles.text, listDepth: listDepth, targetKind: targetKind))
-            case .table:
-                return StyledBlock(textStyle: inherited, blockStyle: BlockStyle())
+            case .table(let table):
+                // Rows and cells have no selector of their own and inherit the table's text style.
+                let styles = self.resolvedStyles(for: .table, inherited: inherited)
+                let rows = table.rows.map { row in
+                    let cells = row.cells.map { cell in
+                        return StyledBlock(textStyle: styles.text, blockStyle: BlockStyle(), inlines: self.styledInlines(cell.inlines, inherited: styles.text))
+                    }
+                    return StyledBlock(textStyle: styles.text, blockStyle: BlockStyle(), children: cells)
+                }
+                return StyledBlock(textStyle: styles.text, blockStyle: styles.block, children: rows)
             case .thematicBreak:
                 return StyledBlock(textStyle: inherited, blockStyle: BlockStyle())
             case .transclusion(let transclusion):

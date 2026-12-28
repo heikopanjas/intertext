@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-27 18:43 CET (v0.20.1)
+**Last updated:** 2026-12-28 14:08 CET (v0.21.0)
 
 <!-- {preamble} -->
 
@@ -390,8 +390,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   handle lists — unordered (org `-`/`+`/indented `*`; Markdown `-`/`+`/`*`) and ordered
   (`\d+[.)]`, both formats) — recursively, so an item can nest sublists and its content can
   wrap across continuation lines, the same way emphasis nests. `Normalizer` maps both
-  syntax trees into the shared `Document`, including these new list and inline cases. Not
-  yet implemented: property drawers, metadata keywords/front matter, images, tables. See
+  syntax trees into the shared `Document`, including these new list and inline cases. As of
+  v0.21.0, org tables are nodes too (see below). Not yet implemented: images, Markdown tables. See
   `Docs/intertext_software_design.md` for the full target scope
 - **List parsing invariants** (both `OrgBlockParser` and `MarkdownBlockParser`'s
   `parseList`/`parseListItem`): a marker character/delimiter change always ends the current
@@ -413,6 +413,14 @@ testing, and concurrency skills) live in `.claude/skills/`.
   `fencedCodeBlockOpening`'s own cap) for deciding whether a *fresh* top-level list starts —
   reusing the capped version internally would silently break deep nesting and misroute
   continuation text into the unrelated `>= 4`-spaces-means-indented-code rule
+- **org tables** (implemented in v0.21.0, `OrgBlockParser+Table`): consecutive lines starting with `|`
+  are one `OrgTable`, at the top level and in list items when indented like the item's text. A
+  line starting with `|-` is a rule whatever follows, and a bar always ends a cell, also inside a
+  link or code. Checked against org-element, org 9.8.7; keep it so. Each cell's inlines are parsed
+  as a region of its own. `.table` presentation blocks carry `PresentationTableRow`s, which count
+  the runs of each cell instead of holding positions, so `PresentationTracker` can still compare
+  moved blocks. Affiliated keywords don't attach to tables yet, since `Table` has no name or ID,
+  and alignment cookies such as `<r>` stay ordinary cells for the frontend to read
 - **Markdown emphasis matching is simplified, not CommonMark-spec-complete:** no full
   left/right-flanking delimiter-run algorithm or rule-of-three constraint — see
   `MarkdownInlineParser`'s doc comment for exactly what's covered. A run of 3 asterisks/
@@ -454,8 +462,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 253 files and `Tests/` 106 as of v0.20.1, after Phase O added
-  emphasis properties). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 260 files and `Tests/` 108 as of v0.21.0, after Phase P added
+  tables). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -494,7 +502,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.20.1 (253 source files, 3573 regions, 8441 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.21.0 (260 source files, 3642 regions, 8620 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

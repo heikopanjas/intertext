@@ -82,8 +82,8 @@ extension OrgBlockParser {
         if Self.isSourceBlockStart(line) == true {
             return true
         }
-        // Anything not out of scope starts a list or a paragraph.
-        return Self.isOutOfScopeBlockStarter(line) == false
+        // A table can't keep a name or ID yet. Anything else not out of scope starts a list or a paragraph.
+        return Self.isTableLine(line) == false && Self.isOutOfScopeBlockStarter(line) == false
     }
 
     // MARK: - Headings

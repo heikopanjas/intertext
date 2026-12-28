@@ -28,6 +28,7 @@ extension Block {
             case .quote(let blocks):
                 return .quote(blocks.map { $0.shifted(by: shift) })
             case .table(var table):
+                table.rows = table.rows.map { $0.shifted(by: shift) }
                 table.span = shift.apply(to: table.span)
                 return .table(table)
             case .thematicBreak(let span):
@@ -43,6 +44,19 @@ extension Block {
                 raw.span = shift.apply(to: raw.span)
                 return .raw(raw)
         }
+    }
+}
+
+extension TableRow {
+    /// This row with every source position in it moved by `shift`.
+    fileprivate func shifted(by shift: SourceShift) -> TableRow {
+        guard case .cells(let cells) = self.content else {
+            return TableRow(.rule, span: shift.apply(to: self.span))
+        }
+        let shifted = cells.map { cell in
+            return TableCell(inlines: cell.inlines.map { $0.shifted(by: shift) }, span: shift.apply(to: cell.span))
+        }
+        return TableRow(.cells(shifted), span: shift.apply(to: self.span))
     }
 }
 

@@ -374,6 +374,25 @@ Tests: with rules for the three selectors, `/a *b* c/ _d_ +e+` in org presents `
 
 Status: **done in v0.20.0** (2026-12-20). `TextStyle` and `TextStyleOverrides` carry `italic`, `underline`, and `strikethrough`, inherited, off by default; every new initializer parameter has a default, so existing themes and callers resolve unchanged. Presentation runs carry them like every other text property. 253 source files, 3573 regions, 8441 lines, all at 100% coverage.
 
+## Phase P: org tables
+
+Extends the parsers of Phase 2. Version 0.21.0.
+
+Table lines were unknown lines, one raw block each: their text was missing from `Document.plainText`, links in them were not indexed, and frontends could not tell cells apart.
+
+Tasks:
+
+- [x] `IntertextOrg`: `OrgTable` with rows, rules, and cells, each cell with its own inlines and span, at the top level and in list items
+- [x] `IntertextCore`: `Table` with `TableRow` and `TableCell` instead of rows of strings; positions shift and plain text joins cells with tabs
+- [x] `IntertextNormalize`: tables with their origins, by row and cell
+- [x] `IntertextIndex`, `IntertextWorkspace`: links in cells are indexed, and excerpts count their text
+- [x] `IntertextStyle`: a `.table` selector, whose text style the cells inherit
+- [x] `IntertextPresentation`: `.table(rows:)` with one row per source line and the number of runs of each cell
+
+Tests: rows and cells of awkward lines equal org-element's; origins of every cell point at its bytes; incremental updates equal a full analysis with table pieces mixed in.
+
+Status: **done in v0.21.0** (2026-12-28). Breaking: `Table.rows`, the new associated value of `PresentationBlockKind.table`, and the new cases of `OrgNode` and `StyleSelector`. Left for later: Markdown tables, names and fragment IDs of tables, and formulas, which stay ordinary keyword lines. 260 source files, 3642 regions, 8620 lines, all at 100% coverage.
+
 ## Decisions to settle along the way
 
 | Decision | Needed by |

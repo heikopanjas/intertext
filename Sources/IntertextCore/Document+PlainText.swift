@@ -22,7 +22,7 @@ extension Document {
                 case .quote(let children):
                     return Self.lines(of: children)
                 case .table(let table):
-                    return table.rows.map { $0.joined(separator: "\t") }
+                    return table.rows.map { $0.cells.map(\.inlines.plainText).joined(separator: "\t") }
                 case .transclusion(let transclusion):
                     return [transclusion.link.label.plainText]
                 case .verbatim(let verbatim):

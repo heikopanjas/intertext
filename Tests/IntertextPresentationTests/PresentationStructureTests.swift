@@ -79,7 +79,7 @@ struct PresentationStructureTests {
     func handBuiltBlocksWithoutSourcesStillPresent() {
         let content = Document(blocks: [
             .quote([.paragraph(Paragraph(inlines: [.text("quoted"), .lineBreak(nil), .image(Image(rawSource: "i.png", altText: [.text("alt")]))]))]),
-            .table(Table(rows: [])),
+            .table(Table(rows: [TableRow(.rule), TableRow(.cells([TableCell(inlines: [.text("c")])]))])),
             .thematicBreak(nil),
             .paragraph(
                 Paragraph(inlines: [
@@ -90,7 +90,7 @@ struct PresentationStructureTests {
             .transclusion(TransclusionBlock(link: Link(rawDestination: "t.md", label: [])))
         ])
         let snapshot = PresentationSnapshot(document: PresentationFixture.uri, revision: .initial, content: content, origins: [])
-        #expect(snapshot.blocks.map(\.kind) == [.paragraph, .table, .thematicBreak, .paragraph, .paragraph, .transclusion])
+        #expect(snapshot.blocks.map(\.kind) == [.paragraph, .table(rows: [.rule, .cells(runCounts: [1])]), .thematicBreak, .paragraph, .paragraph, .transclusion])
         #expect(snapshot.blocks[4].source == 0 ..< 1)
         #expect(snapshot.blocks[4].containers == [.listItem(kind: .unordered, index: 0, isFirstBlock: true, checkbox: nil)])
         #expect(snapshot.blocks[0].containers == [.quote])
@@ -100,6 +100,21 @@ struct PresentationStructureTests {
         #expect(snapshot.blocks[3].runs[3].origins == [TextOrigin(text: 0 ..< 1, source: 0 ..< 2)])
         #expect(snapshot.blocks[3].runs[4].decorations == [.raw])
         #expect(snapshot.content == content)
+    }
+
+    @Test
+    func aTablesRunsKnowTheirCells() throws {
+        let source = "Text\n| *a* b |  | [[x][l]] |\n|---+--|\n| é\n#+TBLFM: $1=2\n"
+        let snapshot = PresentationFixture.snapshot(source, format: .org)
+        #expect(snapshot.blocks.map(\.kind) == [.paragraph, .table(rows: [.cells(runCounts: [2, 0, 1]), .rule, .cells(runCounts: [1])])])
+        let table = snapshot.blocks[1]
+        #expect(table.runs.map(\.text) == ["a", " b", "l", "é"])
+        #expect(table.runs[2].decorations.count == 1)
+        let bytes = Array(source.utf8)
+        for run in table.runs {
+            #expect(run.origins.map { String(decoding: bytes[$0.source], as: UTF8.self) } == [run.text])
+        }
+        #expect(table.source.map { String(decoding: bytes[$0], as: UTF8.self) } == "| *a* b |  | [[x][l]] |\n|---+--|\n| é")
     }
 
     @Test

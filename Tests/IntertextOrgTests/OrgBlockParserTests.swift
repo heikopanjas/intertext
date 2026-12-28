@@ -487,15 +487,6 @@ struct OrgBlockParserTests {
     }
 
     @Test
-    func tableRowsAreUnknown() {
-        let nodes = self.parse("| a | b |")
-        guard case .unknown = nodes[0] else {
-            Issue.record("expected .unknown")
-            return
-        }
-    }
-
-    @Test
     func propertyDrawerLinesAreUnknown() {
         for source in [":PROPERTIES:", ":END:", ":CUSTOM_ID: foo"] {
             let nodes = self.parse(source)

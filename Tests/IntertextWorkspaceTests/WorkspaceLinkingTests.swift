@@ -245,7 +245,7 @@ struct WorkspaceLinkingTests {
         let blocks: [Block] = [
             .paragraph(Paragraph(inlines: inlines)),
             .codeBlock(CodeBlock(text: "code")),
-            .table(Table(rows: [["t"]])),
+            .table(Table(rows: [TableRow(.cells([TableCell(inlines: [.text("t")])]))])),
             .thematicBreak(nil),
             .quote([.paragraph(Paragraph(inlines: [.text("quoted")]))]),
             .paragraph(Paragraph(inlines: [.text("dropped")]))

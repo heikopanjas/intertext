@@ -2,7 +2,7 @@ import IntertextCore
 
 /// Splits org source into `OrgNode`s, line by line.
 ///
-/// Unrecognized constructs (lists, tables, drawers, other `#+KEYWORD:` lines,
+/// Unrecognized constructs (drawers, other `#+KEYWORD:` lines,
 /// comments) route to `.unknown` rather than being absorbed into a paragraph,
 /// so that adding a real node for one of them later is a contained change
 /// rather than one that silently reinterprets existing paragraph text. A
@@ -59,6 +59,9 @@ struct OrgBlockParser {
         if Self.parseKeyword(line) != nil {
             return Self.parseKeywordRun(&reader, configuration: self.configuration)
         }
+        if Self.isTableLine(line) == true {
+            return [.table(Self.parseTable(line, &reader))]
+        }
         if Self.isOutOfScopeBlockStarter(line) == true {
             reader.advance()
             return [.unknown(OrgUnknownLines(text: String(line.text), span: line.span, fullSpan: line.fullSpan))]
@@ -99,6 +102,7 @@ struct OrgBlockParser {
             Self.parseHeading(line, configuration: configuration) == nil,
             Self.isSourceBlockStart(line) == false,
             Self.listMarker(line) == nil,
+            Self.isTableLine(line) == false,
             Self.isOutOfScopeBlockStarter(line) == false
         {
             lines.append(line)
@@ -351,8 +355,6 @@ struct OrgBlockParser {
         }
 
         switch first {
-            case "|":
-                return true
             case ":":
                 return Self.isDrawerLine(content)
             case "#":
@@ -581,7 +583,7 @@ struct OrgBlockParser {
     /// `markerLine`/`marker` are the caller's already-peeked,
     /// already-confirmed-item-starting line and its marker; this function
     /// advances the reader past everything belonging to this one item —
-    /// wrapped paragraph text and any nested sublists — stopping at (without
+    /// wrapped paragraph text, tables, and any nested sublists — stopping at (without
     /// consuming) whatever line ends it.
     private static func parseListItem(_ markerLine: SourceLine, _ marker: ListMarkerMatch, _ reader: inout LineReader) -> OrgListItem {
         let itemIndent = markerLine.leadingSpaceCount
@@ -670,6 +672,11 @@ struct OrgBlockParser {
 
             guard line.leadingSpaceCount >= contentIndent else {
                 break loop
+            }
+            if Self.isTableLine(line) == true {
+                flushParagraph()
+                blocks.append(.table(Self.parseTable(line, indentation: contentIndent, &reader)))
+                continue loop
             }
             fragments.append(ContentFragment(text: line.text, terminator: line.terminator, span: line.span, fullSpanEnd: line.fullSpan.end))
             reader.advance()

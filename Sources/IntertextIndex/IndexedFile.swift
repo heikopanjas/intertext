@@ -76,8 +76,10 @@ struct IndexedFile: Sendable, Equatable {
                     self.addLink(transclusion.link, kind: .transclusion, in: file)
                 case .quote(let blocks):
                     self.collect(blocks, in: file, headings: &headings)
-                case .table:
-                    continue
+                case .table(let table):
+                    for cell in table.rows.flatMap(\.cells) {
+                        self.collect(cell.inlines, in: file)
+                    }
                 case .thematicBreak:
                     continue
                 case .verbatim:

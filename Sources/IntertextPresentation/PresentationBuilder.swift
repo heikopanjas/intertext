@@ -47,8 +47,26 @@ struct PresentationBuilder {
                 self.blocks.append(leaf(.codeBlock(language: code.language), runs: [run]))
             case .quote(let children):
                 self.add(children, styles: style.children, origins: origin.children, containers: containers + [.quote], isGenerated: isGenerated)
-            case .table:
-                self.blocks.append(leaf(.table))
+            case .table(let table):
+                var runs: [PresentationRun] = []
+                var rows: [PresentationTableRow] = []
+                for (index, (row, rowStyle)) in zip(table.rows, style.children).enumerated() {
+                    guard case .cells(let cells) = row.content else {
+                        rows.append(.rule)
+                        continue
+                    }
+                    // A document built by hand has no origins.
+                    let cellOrigins = index < origin.children.count ? origin.children[index].children : []
+                    var counts: [Int] = []
+                    for (column, (cell, cellStyle)) in zip(cells, rowStyle.children).enumerated() {
+                        let origins = column < cellOrigins.count ? cellOrigins[column].inlines : []
+                        let cellRuns = Self.runs(cell.inlines, styles: cellStyle.inlines, origins: origins, decorations: [])
+                        counts.append(cellRuns.count)
+                        runs += cellRuns
+                    }
+                    rows.append(.cells(runCounts: counts))
+                }
+                self.blocks.append(leaf(.table(rows: rows), runs: runs))
             case .thematicBreak:
                 self.blocks.append(leaf(.thematicBreak))
             case .transclusion(let transclusion):

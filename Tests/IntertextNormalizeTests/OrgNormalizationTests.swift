@@ -83,14 +83,14 @@ struct OrgNormalizationTests {
 
     @Test
     func unknownLineNormalizesToRawBlockWithNoDiagnostic() throws {
-        let result = try self.normalize("| a | table |")
+        let result = try self.normalize("# a comment")
         #expect(result.diagnostics.isEmpty == true)
         guard case .raw(let raw) = result.document.blocks[0] else {
             Issue.record("expected .raw")
             return
         }
         #expect(raw.format == .org)
-        #expect(raw.text == "| a | table |")
+        #expect(raw.text == "# a comment")
     }
 
     @Test

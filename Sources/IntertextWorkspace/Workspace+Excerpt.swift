@@ -68,7 +68,7 @@ extension Workspace {
                     kept.append(expansion)
                     result.append(block)
                 case .table(let table):
-                    budget -= table.rows.joined().joined().count
+                    budget -= table.rows.flatMap(\.cells).reduce(0) { $0 + $1.inlines.plainText.count }
                     result.append(block)
                 default:
                     result.append(block)

@@ -27,11 +27,12 @@ struct SourceShiftTests {
 
     private static func blocks(_ span: (Int, Int) -> SourceSpan) -> [Block] {
         let item = ListItem(blocks: [.paragraph(Paragraph(inlines: Self.inlines(span), span: span(0, 6)))], span: span(0, 7))
+        let rows = [TableRow(.cells([TableCell(inlines: Self.inlines(span), span: span(3, 5))]), span: span(3, 6)), TableRow(.rule, span: span(6, 7))]
         return [
             .heading(Heading(level: 1, title: Self.inlines(span), span: span(0, 8))),
             .list(ListBlock(kind: .unordered, items: [item], span: span(0, 9))),
             .codeBlock(CodeBlock(text: "c", span: span(1, 2))),
-            .quote([.thematicBreak(span(2, 3)), .table(Table(rows: [["a"]], span: span(3, 4)))]),
+            .quote([.thematicBreak(span(2, 3)), .table(Table(rows: rows, span: span(3, 7)))]),
             .transclusion(TransclusionBlock(link: Link(rawDestination: "t", label: [], span: span(4, 5)), span: span(4, 6))),
             .verbatim(VerbatimBlock(text: "v", span: span(5, 6))),
             .raw(RawBlock(format: .markdown, text: "r", span: span(6, 7))),

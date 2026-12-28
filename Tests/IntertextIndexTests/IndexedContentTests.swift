@@ -36,13 +36,13 @@ struct IndexedContentTests {
             .list(ListBlock(kind: .unordered, items: [ListItem(blocks: [.paragraph(Paragraph(inlines: [self.link("5.md")]))])])),
             .quote([.paragraph(Paragraph(inlines: [self.link("6.md")]))]),
             .codeBlock(CodeBlock(text: "[x](7.md)")),
-            .table(Table(rows: [["[x](8.md)"]])),
+            .table(Table(rows: [TableRow(.rule), TableRow(.cells([TableCell(inlines: [self.link("8.md")])]))])),
             .thematicBreak(nil),
             .raw(RawBlock(format: .markdown, text: "[x](9.md)"))
         ])
         var index = DocumentIndex()
         index.update(file: self.file, document: document)
-        #expect(index.links(from: self.file).map(\.rawDestination) == ["0.md", "1.md", "2.md", "3.md", "4.md", "5.md", "6.md"])
+        #expect(index.links(from: self.file).map(\.rawDestination) == ["0.md", "1.md", "2.md", "3.md", "4.md", "5.md", "6.md", "8.md"])
         #expect(index.links(from: IndexFixtures.key("unknown.md")).isEmpty == true)
     }
 

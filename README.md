@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.20.1). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.21.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may
@@ -39,6 +39,8 @@ the parser, decide its font, size, weight, and spacing.
   their statistics cookie, outside the item and title text. `toggleCheckbox(in:at:)`
   returns one edit that ticks an item and, in org files, updates every parent checkbox and
   recounts every cookie up to the heading.
+- **Tables.** org tables have rows, rules, and cells with inline content, also inside list items.
+  Their text is part of `Document.plainText`, and links in them are indexed and rewritten like any other.
 - **Metadata and IDs.** org `#+KEY:` keywords and the file-level property drawer, and
   Markdown front matter (a flat YAML subset, read without a YAML dependency), fill the
   document's metadata, including the merged tags of every `#+FILETAGS:` line or a
@@ -108,7 +110,7 @@ the parser, decide its font, size, weight, and spacing.
 
 ### Planned
 
-- remaining org-mode and Markdown constructs (tables, block quotes, images, setext
+- remaining org-mode and Markdown constructs (Markdown tables, block quotes, images, setext
   headings, timestamps, and more)
 - optional code analysis through language servers, feeding the annotation models
 

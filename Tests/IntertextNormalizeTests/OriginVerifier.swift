@@ -30,6 +30,16 @@ struct OriginVerifier {
                     #expect(itemOrigin.span == item.span)
                     self.verify(item.blocks, itemOrigin.children)
                 }
+            case .table(let table):
+                #expect(table.rows.count == origin.children.count)
+                for (row, rowOrigin) in zip(table.rows, origin.children) {
+                    #expect(rowOrigin.span == row.span)
+                    #expect(row.cells.count == rowOrigin.children.count)
+                    for (cell, cellOrigin) in zip(row.cells, rowOrigin.children) {
+                        #expect(cellOrigin.span == cell.span)
+                        self.verify(cell.inlines, cellOrigin.inlines)
+                    }
+                }
             case .codeBlock(let code):
                 self.verify(text: code.text, origin.text)
             case .verbatim(let verbatim):

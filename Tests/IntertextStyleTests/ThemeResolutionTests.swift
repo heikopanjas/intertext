@@ -111,13 +111,34 @@ struct ThemeResolutionTests {
     }
 
     @Test(arguments: [
-        Block.table(Table(rows: [["a"]])),
+        Block.table(Table(rows: [])),
         Block.thematicBreak(nil),
         Block.raw(RawBlock(format: .markdown, text: "<div>"))
     ])
     func blocksWithoutASelectorInheritTextAndUseDefaultLayout(block: Block) {
         let theme = Theme(rules: [self.bodyRule])
         #expect(theme.resolve(Document(blocks: [block])).blocks == [StyledBlock(textStyle: self.body, blockStyle: BlockStyle())])
+    }
+
+    @Test
+    func cellsInheritTheTablesRule() throws {
+        let theme = Theme(rules: [
+            StyleRule(selector: .table, textStyle: TextStyleOverrides(fontSize: 11), blockStyle: BlockStyleOverrides(marginBefore: 8)),
+            StyleRule(selector: .strong, textStyle: TextStyleOverrides(fontWeight: .bold))
+        ])
+        let rows = [TableRow(.rule), TableRow(.cells([TableCell(inlines: []), TableCell(inlines: [.strong([.text("x")])])]))]
+        let table = try #require(theme.resolve(Document(blocks: [.table(Table(rows: rows))])).blocks.first)
+        var plain = TextStyle.builtInDefault
+        plain.fontSize = 11
+        var bold = plain
+        bold.fontWeight = .bold
+        let cells = [
+            StyledBlock(textStyle: plain, blockStyle: BlockStyle()),
+            StyledBlock(textStyle: plain, blockStyle: BlockStyle(), inlines: [StyledInline(textStyle: bold, children: [StyledInline(textStyle: bold)])])
+        ]
+        #expect(table.textStyle == plain)
+        #expect(table.blockStyle == BlockStyle(marginBefore: 8))
+        #expect(table.children == [StyledBlock(textStyle: plain, blockStyle: BlockStyle()), StyledBlock(textStyle: plain, blockStyle: BlockStyle(), children: cells)])
     }
 
     @Test(arguments: [

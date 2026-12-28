@@ -4,6 +4,8 @@
 /// - A list has one ``children`` entry per list item; each item's ``children`` mirror the
 ///   item's blocks.
 /// - A block quote has one ``children`` entry per contained block.
+/// - A table has one ``children`` entry per row; each row's ``children`` have one entry per cell, with one ``inlines``
+///   entry per inline.
 /// - Every other block has neither.
 public struct StyledBlock: Sendable, Equatable {
     public var textStyle: TextStyle

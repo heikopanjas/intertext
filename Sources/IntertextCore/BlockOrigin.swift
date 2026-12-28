@@ -4,6 +4,8 @@
 ///   transclusion one per inline of its link label.
 /// - A list has one ``children`` entry per item; each item's ``children`` mirror its blocks.
 /// - A block quote has one ``children`` entry per contained block.
+/// - A table has one ``children`` entry per row; each row's ``children`` have one entry per cell, with one ``inlines``
+///   entry per inline.
 /// - A code block or raw block has ``text`` origins that tile its text.
 public struct BlockOrigin: Sendable, Equatable {
     public var span: SourceSpan?
