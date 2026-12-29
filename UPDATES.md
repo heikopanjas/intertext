@@ -4,6 +4,20 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.21.1, 22:50 CET, contiguous shared history)
+
+- fixed: undo could take back the wrong text after a document that shared an action was closed; the
+  shared action left the stacks, and the older steps below it kept offsets that no longer fit
+- the same happened to redo steps after a new edit in one of the documents, and after the limits
+  dropped an action that was undone
+- an action that is lost now takes along everything that can't be replayed without it, in all
+  documents; independent actions stay, and undo offers less instead of something wrong
+- rationale: finding f13 of the review of 2026-12-29 in internote, which blocked a release
+- no check of the text before a replay: every change goes through `commit`, so the stacks always fit
+  it, which 40 random sequences compare with full texts
+- no public api changed; coverage stays at 100% (260 source files, 3646 regions, 8636 lines)
+- version bump: 0.21.0 to 0.21.1 (PATCH - bug fix)
+
 ### 2026-12-28 (v0.21.0, 14:08 CET, phase p org tables)
 
 - implemented phase p: org tables are nodes with rows, rules, and cells whose content is parsed like

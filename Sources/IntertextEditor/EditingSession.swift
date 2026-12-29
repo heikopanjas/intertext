@@ -36,7 +36,8 @@ public struct EditingSession: Sendable {
     }
 
     /// Closes the document, its views, and every action in its history. Actions that also
-    /// changed other documents are dropped there too, because they can no longer undo as one.
+    /// changed other documents are dropped there too, because they can no longer undo as one,
+    /// and so are the actions there that could only be undone or redone after them.
     public mutating func close(_ document: URL) -> Void {
         for (id, view) in self.views where view.document == document {
             self.closeView(id)

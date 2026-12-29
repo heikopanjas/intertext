@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-28 14:08 CET (v0.21.0)
+**Last updated:** 2026-12-29 22:50 CET (v0.21.1)
 
 <!-- {preamble} -->
 
@@ -349,7 +349,10 @@ testing, and concurrency skills) live in `.claude/skills/`.
   documents' replacements on copies and assigns them only when all succeed, then maps
   every view's selections; undo, redo, and cancelled composition reuse it. History keeps
   undo and redo stacks of action IDs per document; a change set's action sits on every
-  stack it touched and undoes only while it is on top of all of them. Grouping never reads
+  stack it touched and undoes only while it is on top of all of them. An action that is lost, by
+  closing a document, by a new edit after undo, or by the limits, goes through
+  `EditHistory.invalidate`, which takes along everything that can't be replayed without it, in all
+  documents; `SharedHistoryTests` checks random sequences against full texts. Grouping never reads
   a clock, so command replay is deterministic; keep it that way. `Selection.map` walks
   replacements in text order with running offsets, so insertions sharing an offset keep
   their order. Grapheme caret steps live in `IntertextText` and segment a window that starts
@@ -462,8 +465,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 260 files and `Tests/` 108 as of v0.21.0, after Phase P added
-  tables). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 260 files and `Tests/` 109 as of v0.21.1). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -502,7 +504,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.21.0 (260 source files, 3642 regions, 8620 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.21.1 (260 source files, 3646 regions, 8636 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

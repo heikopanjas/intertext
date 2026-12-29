@@ -6,6 +6,10 @@ import Foundation
 /// another document's typing. An action that changed several documents sits on the stack of
 /// each, and undoes or redoes in all of them at once, only while it is the latest action in
 /// every one.
+///
+/// Each step's offsets fit only the text the step next to it leaves. So an action that is
+/// lost takes along what needs it: the older undo steps, or the later redo steps, of every
+/// document it changed.
 public struct EditHistory: Sendable, Equatable {
     public let limit: HistoryLimit
     var actions: [Int: HistoryAction] = [:]
@@ -13,7 +17,8 @@ public struct EditHistory: Sendable, Equatable {
     var order: [Int] = []
     var undoStacks: [URL: [Int]] = [:]
     var redoStacks: [URL: [Int]] = [:]
-    /// The action the next typing, deletion, or composition change may merge into.
+    /// The action the next typing, deletion, or composition change may merge into, while the
+    /// history still has it.
     var openAction: Int?
     var nextID = 0
     /// The text all actions retain, in UTF-8 bytes.
@@ -43,12 +48,10 @@ public struct EditHistory: Sendable, Equatable {
         self.redoStacks[document] = []
     }
 
-    /// Forgets the document and every action that changed it.
+    /// Forgets the document, every action that changed it, and what needs those elsewhere.
     mutating func remove(document: URL) -> Void {
         if let undo = self.undoStacks[document], let redo = self.redoStacks[document] {
-            for id in undo + redo {
-                self.remove(action: id)
-            }
+            self.invalidate(undo + redo)
         }
         self.undoStacks[document] = nil
         self.redoStacks[document] = nil
@@ -56,7 +59,7 @@ public struct EditHistory: Sendable, Equatable {
 
     /// Records a new action with `step`, or merges the step into the open action when it is
     /// of the same kind from the same view. A new action clears the redo stacks of the
-    /// documents it changes.
+    /// documents it changes, and what needs those redo steps elsewhere.
     mutating func record(_ steps: [HistoryStep], kind: HistoryActionKind, view: ViewID?, before: [Selection], after: [Selection]) -> Void {
         if let id = self.openAction, var action = self.actions[id], action.kind == kind, action.view == view {
             action.steps += steps
@@ -68,12 +71,9 @@ public struct EditHistory: Sendable, Equatable {
         }
         let action = HistoryAction(id: self.nextID, kind: kind, view: view, steps: steps, selectionsBefore: before, selectionsAfter: after)
         self.nextID += 1
-        for document in action.documents {
-            if let redo = self.redoStacks[document] {
-                for id in redo {
-                    self.remove(action: id)
-                }
-            }
+        let documents = action.documents
+        self.invalidate(documents.compactMap { self.redoStacks[$0] }.flatMap(\.self))
+        for document in documents {
             self.undoStacks[document]?.append(action.id)
         }
         self.actions[action.id] = action
@@ -109,25 +109,52 @@ public struct EditHistory: Sendable, Equatable {
         }
     }
 
-    /// Forgets an action everywhere.
-    mutating func remove(action id: Int) -> Void {
-        if let action = self.actions.removeValue(forKey: id) {
-            self.retainedBytes -= action.cost
+    /// Forgets `action`, the latest in its documents, once its changes are taken back. What
+    /// is older starts from the text that is there again, so it stays.
+    mutating func didRevert(_ action: HistoryAction) -> Void {
+        for document in action.documents {
+            self.undoStacks[document]?.removeLast()
         }
-        self.order.removeAll { $0 == id }
-        for document in self.undoStacks.keys {
-            self.undoStacks[document]?.removeAll { $0 == id }
-            self.redoStacks[document]?.removeAll { $0 == id }
+        self.actions[action.id] = nil
+        self.order.removeAll { $0 == action.id }
+        self.retainedBytes -= action.cost
+        self.openAction = nil
+    }
+
+    /// Forgets actions whose changes stay as they are, undone or not, with every action that
+    /// can't be replayed without them, in all documents.
+    private mutating func invalidate(_ ids: [Int]) -> Void {
+        var pending = ids
+        var lost: Set<Int> = []
+        while let id = pending.popLast() {
+            if let action = self.actions.removeValue(forKey: id) {
+                lost.insert(id)
+                self.retainedBytes -= action.cost
+                for document in action.documents {
+                    pending += Self.cut(&self.undoStacks[document], through: id)
+                    pending += Self.cut(&self.redoStacks[document], through: id)
+                }
+            }
         }
-        if self.openAction == id {
-            self.openAction = nil
+        if lost.isEmpty == false {
+            self.order.removeAll { lost.contains($0) }
         }
     }
 
-    /// Drops the oldest actions until the history fits its limit, keeping the newest.
+    /// Takes `id` and everything below it off a stack, which is reached only through `id`.
+    private static func cut(_ stack: inout [Int]?, through id: Int) -> [Int] {
+        guard let steps = stack, let index = steps.firstIndex(of: id) else {
+            return []
+        }
+        stack = Array(steps[(index + 1)...])
+        return Array(steps[..<index])
+    }
+
+    /// Drops the oldest actions until the history fits its limit, keeping the newest, which
+    /// nothing older can take along: it is on top of its undo stacks.
     private mutating func evict() -> Void {
         while self.order.count > 1, self.order.count > self.limit.actions || self.retainedBytes > self.limit.bytes {
-            self.remove(action: self.order[0])
+            self.invalidate([self.order[0]])
         }
     }
 }

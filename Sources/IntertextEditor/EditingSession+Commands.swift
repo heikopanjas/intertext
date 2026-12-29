@@ -193,7 +193,7 @@ extension EditingSession {
             return []
         }
         let (_, changes) = try self.commit(action.steps.reversed().map { ($0.document, $0.change.inverse) })
-        self.history.remove(action: action.id)
+        self.history.didRevert(action)
         self.views[id]?.selections = action.selectionsBefore
         return changes
     }
