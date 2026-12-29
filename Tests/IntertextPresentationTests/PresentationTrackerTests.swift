@@ -36,6 +36,17 @@ struct PresentationTrackerTests {
         #expect(split.insertedBlocks == 1 ..< 3)
     }
 
+    /// Swift compares both spellings as equal, but offsets inside the text lead to other places in the source.
+    @Test
+    func anotherSpellingChangesTheBlock() throws {
+        var tracker = PresentationTracker(document: PresentationFixture.uri)
+        _ = tracker.offer(PresentationFixture.snapshot("one\n\n\u{E9}a\u{301}\n\ntwo\n"))
+        let offered = tracker.offer(PresentationFixture.snapshot("one\n\ne\u{301}\u{E1}\n\ntwo\n", revision: 1))
+        let update = try #require(offered)
+        #expect(update.removedBlocks == 1 ..< 2)
+        #expect(update.insertedBlocks == 1 ..< 2)
+    }
+
     @Test
     func generatedBlocksCompareByContent() throws {
         let analyzer = DocumentAnalyzer(transclusions: { _ in return [.paragraph(Paragraph(inlines: [.text("shown")]))] })

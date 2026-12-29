@@ -4,6 +4,23 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.21.2, exact bytes and conflicts)
+
+- fixed: an edit that only changes how a character is spelled, such as `é` as one scalar or as two,
+  counted as no edit, and such a change on disk as no change, so it was never saved or shown;
+  swift's `==` on strings takes both for equal, `TextSnapshot.isIdentical(to:)` compares bytes
+- `PresentationRun` compares its text the same way, since its origins count bytes; before, an
+  update could leave out a block whose offsets had changed
+- fixed: closing a document with a pending conflict indexed the text from before the conflict; now
+  it indexes the conflict's text, the newest one known
+- documented that a conflict stays when the document is undone to its saved text, and that the host
+  settles it by taking the file; doing that inside an undo would surprise the caller
+- rationale: findings f07 and f08 of the review of 2026-12-29 in internote
+- audited too: differences, journals and the index already work on bytes or are replaced whole;
+  names, ids and titles keep comparing with `==`
+- no public api changed; coverage stays at 100% (260 source files, 3653 regions, 8652 lines)
+- version bump: 0.21.1 to 0.21.2 (PATCH - bug fixes)
+
 ### 2026-12-29 (v0.21.1, 22:50 CET, contiguous shared history)
 
 - fixed: undo could take back the wrong text after a document that shared an action was closed; the

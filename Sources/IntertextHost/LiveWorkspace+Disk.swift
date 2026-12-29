@@ -29,7 +29,7 @@ extension LiveWorkspace {
             self.diskVersions[url] = version
             return .indexed
         }
-        if document.text.string == text {
+        if document.text.isIdentical(to: text) == true {
             file.savePoint = SavePoint(revision: document.revision, text: document.text)
             file.diskVersion = version
             file.conflict = nil

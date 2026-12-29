@@ -16,4 +16,10 @@ public struct PresentationRun: Sendable, Equatable {
         self.decorations = decorations
         self.origins = origins
     }
+
+    /// Compares the text byte by byte: the origins count its bytes, so another spelling of the
+    /// same characters is another run.
+    public static func == (left: PresentationRun, right: PresentationRun) -> Bool {
+        return left.text.utf8.elementsEqual(right.text.utf8) && left.textStyle == right.textStyle && left.decorations == right.decorations && left.origins == right.origins
+    }
 }

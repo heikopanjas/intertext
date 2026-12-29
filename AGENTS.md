@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-29 22:50 CET (v0.21.1)
+**Last updated:** 2026-12-30 (v0.21.2)
 
 <!-- {preamble} -->
 
@@ -178,7 +178,10 @@ testing, and concurrency skills) live in `.claude/skills/`.
   in the session instead of corrupting text. Intertext never writes files or recovery data:
   the host reports disk content with its own `DiskVersion` tokens, writes `SaveRequest`s
   and `ClosedFileEdit`s, and persists `RecoveryJournal`s (decided 2026-12-03). Unsaved
-  edits are never overwritten by a disk change; they become a `DiskConflict`. Calls into
+  edits are never overwritten by a disk change; they become a `DiskConflict`. A conflict stays
+  when the document is undone to its save point, and `close` indexes the conflict's text, the
+  newest one known. Compare sources with `TextSnapshot.isIdentical(to:)` or `utf8`, never with
+  `==`: strings are equal for two spellings of `é`, whose bytes and offsets differ. Calls into
   the session that can't fail after the checks before them use `try?` with an `if let`,
   so no unreachable `catch` breaks the coverage gate
 - **Checkboxes and statistics cookies** (implemented in v0.17.0, see Phase L in
@@ -465,7 +468,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 260 files and `Tests/` 109 as of v0.21.1). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 260 files and `Tests/` 110 as of v0.21.2). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -504,7 +507,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.21.1 (260 source files, 3646 regions, 8636 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.21.2 (260 source files, 3653 regions, 8652 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

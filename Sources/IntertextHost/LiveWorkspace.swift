@@ -125,7 +125,8 @@ public struct LiveWorkspace: Sendable {
     }
 
     /// Closes the document and its views, discarding unsaved edits; save or ask first. The
-    /// index follows the file on disk again, or drops it when it has no copy on disk.
+    /// index follows the file on disk again, with the text of a pending conflict if there is
+    /// one, or drops it when it has no copy on disk.
     public mutating func close(_ url: URL) -> Void {
         let url = url.standardizedFileURL
         guard let file = self.openFiles[url] else {
@@ -134,7 +135,11 @@ public struct LiveWorkspace: Sendable {
         self.session.close(url)
         self.openFiles[url] = nil
         self.pendingIndexUpdates.remove(url)
-        if let savePoint = file.savePoint {
+        if let conflict = file.conflict {
+            self.workspace.update(file: file.key, tree: file.format.reparsed(conflict.text))
+            self.diskVersions[url] = conflict.version
+        }
+        else if let savePoint = file.savePoint {
             self.workspace.update(file: file.key, tree: file.format.reparsed(savePoint.text.string))
             self.diskVersions[url] = file.diskVersion
         }
@@ -153,8 +158,12 @@ public struct LiveWorkspace: Sendable {
         self.session.closeView(view)
     }
 
-    /// Whether the document differs from its file on disk. A document undone back to the
-    /// saved text is clean again; one without a copy on disk is always unsaved.
+    /// Whether the document has edits that its file doesn't: whether its bytes differ from the
+    /// text it was last loaded from or saved as. A document undone back to that text is clean
+    /// again; one without a copy on disk is always unsaved.
+    ///
+    /// A ``conflict(in:)`` stays when the document gets clean. Nothing is left to keep then, so
+    /// the host takes the file's text with ``resolveConflict(in:keepingEdits:)``.
     public func isDirty(_ url: URL) -> Bool {
         let url = url.standardizedFileURL
         guard let file = self.openFiles[url], let document = self.session.documents[url] else {
@@ -166,7 +175,7 @@ public struct LiveWorkspace: Sendable {
         if savePoint.revision == document.revision {
             return false
         }
-        return savePoint.text.utf8Count != document.text.utf8Count || savePoint.text.string != document.text.string
+        return savePoint.text.isIdentical(to: document.text.string) == false
     }
 
     /// The unsaved edits of an open document, for the host to persist.

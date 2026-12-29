@@ -50,6 +50,13 @@ public struct TextSnapshot: Sendable {
         return self.string(in: 0 ..< self.utf8Count)
     }
 
+    /// Whether the text has the same bytes as `other`. `==` on strings isn't enough for a
+    /// source: it also holds for two spellings of a character, such as `é` as one scalar or as
+    /// two, which are other bytes in a file and other offsets in the text.
+    package func isIdentical(to other: String) -> Bool {
+        return self.utf8Count == other.utf8.count && self.bytes(in: 0 ..< self.utf8Count).elementsEqual(other.utf8)
+    }
+
     /// The text in `range`, or `nil` when the range lies outside the text or splits a scalar.
     public func text(in range: Range<Int>) -> String? {
         guard self.isValid(range) == true else {
@@ -106,10 +113,15 @@ public struct TextSnapshot: Sendable {
 
     /// The text in `range`, which must fall on scalar boundaries inside the text.
     package func string(in range: Range<Int>) -> String {
+        return String(decoding: self.bytes(in: range), as: UTF8.self)
+    }
+
+    /// The bytes in `range`, which must lie inside the text.
+    private func bytes(in range: Range<Int>) -> [UInt8] {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(range.count)
         TextTree.append(self.root, from: range.lowerBound, to: range.upperBound, into: &bytes)
-        return String(decoding: bytes, as: UTF8.self)
+        return bytes
     }
 
     /// The measures of the text before `offset`, a scalar boundary inside the text.
