@@ -20,14 +20,17 @@ public struct PresentationSnapshot: Sendable, Equatable {
     public let document: URL
     /// The source revision the snapshot was built from.
     public let revision: SourceRevision
+    /// Which of several presentations of the same revision is newer; see
+    /// ``DocumentAnalyzer/generation``.
+    public let generation: Int
     let segments: [PresentationSegment]
     /// One start per segment, then the totals.
     let starts: [SegmentStart]
     /// The document's ID and metadata.
     let header: Document
-    /// `false` when the segment lengths aren't known, so the snapshot can't be updated
-    /// incrementally.
-    let isSegmented: Bool
+    /// `nil` when the snapshot was built from content, whose text isn't known, so it can't be
+    /// updated incrementally.
+    let basis: SnapshotBasis?
     let derivation: SnapshotDerivation?
 
     /// Builds a snapshot from normalized content.
@@ -39,6 +42,7 @@ public struct PresentationSnapshot: Sendable, Equatable {
     ///     leave blocks without source mappings.
     ///   - diagnostics: Diagnostics to report with the snapshot.
     ///   - theme: The rules that resolve every block's and run's style.
+    ///   - generation: Which of several presentations of the same revision is newer.
     ///   - transclusions: The blocks to show for a transclusion; empty when its target is
     ///     unavailable. They are shown read-only, styled with the same theme.
     public init(
@@ -48,6 +52,7 @@ public struct PresentationSnapshot: Sendable, Equatable {
         origins: [BlockOrigin],
         diagnostics: [Diagnostic] = [],
         theme: Theme = Theme(),
+        generation: Int = 0,
         transclusions: (TransclusionBlock) -> [Block] = { _ in return [] }
     ) {
         let result = NormalizationResult(document: content, diagnostics: diagnostics, origins: origins)
@@ -56,11 +61,19 @@ public struct PresentationSnapshot: Sendable, Equatable {
         let segment = withoutActuallyEscaping(transclusions) { transclusions in
             return PresentationSegment(normalized, theme: theme, transclusions: transclusions)
         }
-        self.init(document: document, revision: revision, segments: [segment], startLine: 1, isSegmented: false, derivation: nil)
+        self.init(document: document, revision: revision, generation: generation, segments: [segment], startLine: 1, basis: nil, derivation: nil)
     }
 
     /// A snapshot of analyzed segments, which start at offset 0 and `startLine`.
-    init(document: URL, revision: SourceRevision, segments: [PresentationSegment], startLine: Int, isSegmented: Bool, derivation: SnapshotDerivation?) {
+    init(
+        document: URL,
+        revision: SourceRevision,
+        generation: Int,
+        segments: [PresentationSegment],
+        startLine: Int,
+        basis: SnapshotBasis?,
+        derivation: SnapshotDerivation?
+    ) {
         var starts: [SegmentStart] = []
         starts.reserveCapacity(segments.count + 1)
         var start = SegmentStart(offset: 0, line: startLine, block: 0)
@@ -83,7 +96,8 @@ public struct PresentationSnapshot: Sendable, Equatable {
         self.segments = segments
         self.starts = starts
         self.header = header
-        self.isSegmented = isSegmented
+        self.generation = generation
+        self.basis = basis
         self.derivation = derivation
     }
 
@@ -133,11 +147,6 @@ public struct PresentationSnapshot: Sendable, Equatable {
             diagnostics += shift.isZero == true ? segment.diagnostics : segment.diagnostics.map { $0.shifted(by: shift) }
         }
         return diagnostics
-    }
-
-    /// The source length the segments cover.
-    var sourceLength: Int {
-        return self.starts[self.starts.count - 1].offset
     }
 
     /// How far the segment at `index` moved since it was analyzed.

@@ -36,7 +36,8 @@ extension Document {
         .filter { $0.isEmpty == false }
     }
 
+    /// `text` without its last line terminator, whichever kind it is. A CRLF is one character.
     private static func withoutFinalNewline(_ text: String) -> String {
-        return text.last == "\n" ? String(text.dropLast()) : text
+        return text.last?.isLineTerminator == true ? String(text.dropLast()) : text
     }
 }

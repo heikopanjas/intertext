@@ -4,6 +4,25 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.23.0, checked updates and excerpts)
+
+- findings f21 to f24, f36 and f52 of the review of 2026-12-29 in internote
+- f21: an update no longer keeps blocks of another theme or format. what a transclusion shows
+  can't be compared, so an analyzer has a `generation` that its owner advances; the tracker takes
+  a newer generation of the same revision, but never an older text
+- f22: an update compares the text around the reported changes with the snapshot's instead of
+  trusting them. a token that only the document hands out was the other choice; this one needs no
+  new api and also covers changes a host puts together itself. a typed character takes as long
+  as before (1.5 ms for 1 MiB)
+- f23: a position with the largest number there is means the end of the line. it crashed before
+- f24: plain text drops one line end of code and verbatim text, crlf and cr too
+- f36: an excerpt cuts tables, in the cell where its length is used up, and the rest of that row
+  stays empty so it keeps its columns. transclusions behind the end aren't expanded anymore
+- f52: the tests apply edits with one helper that has no nested `#require`, and a test shows that
+  it fails for an edit that doesn't fit. no warnings with swift 6.2.4 and 6.4.4
+- coverage stays at 100% (264 source files, 3793 regions, 8954 lines)
+- version bump: 0.22.0 to 0.23.0 (MINOR - new public api `generation`)
+
 ### 2026-12-30 (v0.22.0, stale work, carets and links)
 
 - findings f14 to f18, f27, f30, f33 and f34 of the review of 2026-12-29 in internote

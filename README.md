@@ -13,7 +13,7 @@ source syntax ≠ document meaning ≠ visual appearance
 A heading in the source says that something is a heading. User-controlled style rules, not
 the parser, decide its font, size, weight, and spacing.
 
-> **Status:** early development (v0.22.0). Parsing, normalization, style resolution, the
+> **Status:** early development (v0.23.0). Parsing, normalization, style resolution, the
 > document index, transclusion, source text storage, headless editing sessions, mapped
 > presentation, verbatim text and code documents, and the live workspace with its host
 > contract work; analysis through language servers is not implemented yet. Public APIs may
@@ -82,7 +82,8 @@ the parser, decide its font, size, weight, and spacing.
   to the source, so a frontend can place a caret in rendered text and edit the right
   bytes, with an affinity for the hidden markup around `**bold**`. Transcluded content is
   shown read-only. `PresentationTracker` keeps late background results from replacing
-  newer ones and reports which blocks changed.
+  newer ones and reports which blocks changed. An analyzer's `generation` tells it that
+  the same text has a new look, such as another theme.
 - **Incremental analysis.** `DocumentAnalyzer.update(_:to:through:)` reparses only the
   part of an org or Markdown document that an edit can affect and moves the rest without
   copying it. A character typed into a 1 MiB document reaches an updated presentation in

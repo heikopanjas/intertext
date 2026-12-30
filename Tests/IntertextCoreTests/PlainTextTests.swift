@@ -45,6 +45,22 @@ struct PlainTextTests {
         #expect(document.plainText == "Title\nBody text\nOne\nTwo\nNested\nlet a = 1\nlet b = 2\nQuoted\na\tb\nc\td\nShown\nplain\ntext")
     }
 
+    /// Whatever ends the last line, one of it is dropped, so the next block starts on the next line.
+    @Test(arguments: [
+        ("one\n", "one"), ("one\r", "one"), ("one\r\n", "one"), ("one", "one"), ("one\n\n", "one\n"), ("one\r\n\r\n", "one\r\n"), ("one\r\r", "one\r"), ("\r\n", ""),
+        ("one\u{2028}", "one\u{2028}")
+    ])
+    func literalBlocksLoseOneLineEnd(text: String, expected: String) {
+        let next = Block.paragraph(Paragraph(inlines: [.text("next")]))
+        let lines = (expected.isEmpty == true ? [] : [expected]) + ["next"]
+        for block in [Block.codeBlock(CodeBlock(language: nil, text: text)), .verbatim(VerbatimBlock(text: text))] {
+            let document = Document(blocks: [block, next])
+            #expect(Array(document.plainText.utf8) == Array(lines.joined(separator: "\n").utf8))
+            // The source of the block is as it was.
+            #expect(document.blocks.first == block)
+        }
+    }
+
     @Test func emptyDocumentHasNoText() {
         #expect(Document().plainText == "")
     }

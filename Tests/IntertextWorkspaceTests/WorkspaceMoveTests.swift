@@ -50,14 +50,22 @@ struct WorkspaceMoveTests {
         var edited = sources
         edited[plan.to] = edited[plan.from]
         edited[plan.from] = nil
-        let edits = plan.idInsertions + plan.updates.flatMap(\.edits)
-        // Apply each file's edits from the end backwards so earlier ranges stay valid.
-        for (file, fileEdits) in Dictionary(grouping: edits, by: \.file) {
-            for edit in fileEdits.sorted(by: { $0.edit.range.start.utf8Offset > $1.edit.range.start.utf8Offset }) {
-                edited[file] = try #require(edit.edit.applied(to: try #require(edited[file])))
-            }
+        return try self.workspace(try EditFixture.applying(plan.idInsertions + plan.updates.flatMap(\.edits), to: edited))
+    }
+
+    /// The helper that applies the plans must notice a plan that doesn't fit, or these tests would prove nothing.
+    @Test
+    func editsThatDontFitFailTheTest() throws {
+        let start = SourceLocation.start
+        let far = SourceLocation(utf8Offset: 9_999, line: 99, column: 1)
+        let insertion = SourceEdit(range: SourceSpan(start: start, end: start), replacement: "x")
+        #expect(try EditFixture.applying([FileEdit(file: Self.a, edit: insertion)], to: [Self.a: "a"]) == [Self.a: "xa"])
+        withKnownIssue("a missing file") {
+            _ = try EditFixture.applying([FileEdit(file: Self.key("missing.md"), edit: insertion)], to: Self.sources)
         }
-        return try self.workspace(edited)
+        withKnownIssue("a range outside the text") {
+            _ = try EditFixture.applying([FileEdit(file: Self.a, edit: SourceEdit(range: SourceSpan(start: far, end: far), replacement: "x"))], to: Self.sources)
+        }
     }
 
     @Test

@@ -191,6 +191,125 @@ struct WorkspaceExpansionTests {
         #expect(self.texts(expansion.nested.first?.blocks ?? []) == ["Sec"])
     }
 
+    /// The visible text of an expansion, with nested ones where they appear.
+    private func visible(_ expansion: TransclusionExpansion) -> String {
+        var nested = ArraySlice(expansion.nested)
+        return self.visible(expansion.blocks, nested: &nested)
+    }
+
+    private func visible(_ blocks: [Block], nested: inout ArraySlice<TransclusionExpansion>) -> String {
+        var text = ""
+        for block in blocks {
+            switch block {
+                case .list(let list):
+                    for item in list.items {
+                        text += self.visible(item.blocks, nested: &nested)
+                    }
+                case .quote(let quoted):
+                    text += self.visible(quoted, nested: &nested)
+                case .transclusion:
+                    text += self.visible(nested.removeFirst())
+                case .table(let table):
+                    text += table.rows.flatMap(\.cells).map(\.inlines.plainText).joined()
+                default:
+                    text += Document(blocks: [block]).plainText
+            }
+        }
+        return text
+    }
+
+    private func expansion(of source: String, excerpt length: Int?, others: [String: String] = [:]) throws -> TransclusionExpansion {
+        var workspace = try self.workspace()
+        for (path, other) in others.merging(["target.org": source], uniquingKeysWith: { $1 }) {
+            try workspace.update(file: Self.key(path), source: other)
+        }
+        let reader = Self.key("reader.org")
+        try workspace.update(file: reader, source: "#+TRANSCLUDE: [[file:target.org]]\n")
+        let blocks = try #require(workspace.files[reader]?.document.blocks)
+        let transclusion = try #require(Workspace.transclusions(in: blocks).first)
+        return workspace.expand(transclusion, in: reader) { block in
+            return block == transclusion ? length.map { .excerpt(maxLength: $0) } ?? .full : block.displayMode ?? .full
+        }
+    }
+
+    /// A table is cut in the cell where the text runs out, and keeps the columns of that row.
+    @Test
+    func excerptsCutTables() throws {
+        let table = "| long cell value | b |\n|---+---|\n| | \u{1F469}\u{200D}\u{1F4BB}\u{E9}x |\n| last | row |\n"
+        let rows = { (length: Int) throws -> [[String]?] in
+            guard case .table(let table)? = try self.expansion(of: table, excerpt: length).blocks.first else {
+                return []
+            }
+            return table.rows.map { $0.content == .rule ? nil : $0.cells.map(\.inlines.plainText) }
+        }
+        #expect(try rows(2) == [["lo", ""]])
+        #expect(try rows(15) == [["long cell value", ""]])
+        #expect(try rows(16) == [["long cell value", "b"]])
+        // An emoji of several scalars is one character, and an empty cell costs nothing.
+        #expect(try rows(17) == [["long cell value", "b"], nil, ["", "\u{1F469}\u{200D}\u{1F4BB}"]])
+        #expect(try rows(20) == [["long cell value", "b"], nil, ["", "\u{1F469}\u{200D}\u{1F4BB}\u{E9}x"], ["l", ""]])
+        #expect(try rows(26).count == 4)
+        #expect(try rows(0).isEmpty == true)
+    }
+
+    /// Whatever the content is, an excerpt shows the beginning of the text, as much of it as it says.
+    @Test
+    func excerptsShowTheBeginningOfTheText() throws {
+        let others = [
+            "inner.org": "Innen *fett*\n\n| eins | zwei |\n| drei |\n\n#+TRANSCLUDE: [[file:deep.org]]\n\nEnde innen\n", "deep.org": "Tief\n\n- a\n- b\n",
+            "list.md": "- [D](deep.org) <!-- transclude -->\n- zwei\n"
+        ]
+        let pieces = [
+            "Vor der Tabelle", "| a | \u{1F600}\u{E9} |\n|---+---|\n| | breite Zelle |", "- Punkt\n- zwei", "#+TRANSCLUDE: [[file:list.md]]", "#+BEGIN_QUOTE\nZitat\n#+END_QUOTE",
+            "#+TRANSCLUDE: [[file:inner.org]]", "Nach allem\n"
+        ]
+        let source = pieces.joined(separator: "\n\n")
+        let whole = self.visible(try self.expansion(of: source, excerpt: nil, others: others))
+        #expect(whole.contains("Tief") == true && whole.hasSuffix("Nach allem") == true)
+        for length in 0 ... whole.count + 2 {
+            let excerpt = self.visible(try self.expansion(of: source, excerpt: length, others: others))
+            #expect(excerpt == String(whole.prefix(length)), "\(length)")
+        }
+    }
+
+    /// Whole lines are the exception, and an excerpt inside another one keeps to both lengths.
+    @Test
+    func codeLinesStayWholeAndNestedExcerptsKeepBothLengths() throws {
+        let code = "#+BEGIN_SRC swift\nlet a = 1\nlet b = 2\n#+END_SRC\n\nDanach\n"
+        guard case .codeBlock(let block)? = try self.expansion(of: code, excerpt: 2).blocks.first else {
+            Issue.record("expected a code block")
+            return
+        }
+        #expect(block.text == "let a = 1\n")
+        #expect(try self.expansion(of: code, excerpt: 9).blocks.count == 1)
+        let others = ["inner.org": "Innen ist viel\n"]
+        let nested = "#+TRANSCLUDE: [[file:inner.org]] :intertext-display excerpt 5\n\nAussen\n"
+        for (length, text) in [(3, "Inn"), (5, "Innen"), (8, "InnenAus"), (99, "InnenAussen")] {
+            #expect(self.visible(try self.expansion(of: nested, excerpt: length, others: others)) == text)
+        }
+    }
+
+    /// What an excerpt doesn't get to is never read: it could be long, or many documents deep.
+    @Test
+    func transclusionsBehindTheExcerptArentExpanded() throws {
+        var workspace = try self.workspace()
+        let source = "Text\n\n[P](plan.org) <!-- transclude -->\n\n- [P](plan.org) <!-- transclude -->\n"
+        try workspace.update(file: Self.key("target.md"), source: source)
+        let reader = Self.key("reader.org")
+        try workspace.update(file: reader, source: "#+TRANSCLUDE: [[file:target.md]]\n")
+        let blocks = try #require(workspace.files[reader]?.document.blocks)
+        let transclusion = try #require(Workspace.transclusions(in: blocks).first)
+        for (length, count) in [(0, 0), (4, 0), (5, 1), (500, 2)] {
+            var expanded = 0
+            let expansion = workspace.expand(transclusion, in: reader) { block in
+                expanded += block == transclusion ? 0 : 1
+                return block == transclusion ? .excerpt(maxLength: length) : .full
+            }
+            #expect(expanded == count, "\(length)")
+            #expect(expansion.nested.count == count)
+        }
+    }
+
     @Test
     func callersChooseDisplayModes() throws {
         var workspace = try self.workspace()

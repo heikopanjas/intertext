@@ -71,10 +71,12 @@ extension TextSnapshot {
         }
         switch encoding {
             case .utf8:
-                let offset = min(line.range.lowerBound + position.character, line.range.upperBound)
+                let offset = line.range.lowerBound + min(position.character, line.range.count)
                 return self.isScalarBoundary(offset) == true ? offset : nil
             case .utf16:
-                let target = min(self.prefix(line.range.lowerBound).utf16 + position.character, self.prefix(line.range.upperBound).utf16)
+                // The smaller one first: a client may send the largest number there is for the end of a line.
+                let start = self.prefix(line.range.lowerBound).utf16
+                let target = start + min(position.character, self.prefix(line.range.upperBound).utf16 - start)
                 let found = TextTree.seek(self.root, target) { $0.utf16 }
                 return found.utf16 == target ? found.utf8 : nil
         }

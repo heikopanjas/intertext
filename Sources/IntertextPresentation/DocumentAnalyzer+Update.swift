@@ -13,8 +13,10 @@ extension DocumentAnalyzer {
     /// ``analyze(_:)`` of `document`, which this falls back to when the snapshot can't be
     /// updated: for plain text, code, and unknown formats, for a change to the document's
     /// header (front matter, the org file-level drawer, or a keyword that sets metadata) or
-    /// to its first segment, and when `changes` don't lead from the snapshot's text to the
-    /// document's.
+    /// to its first segment, for a snapshot of another theme, format, or ``generation``, and
+    /// when `changes` don't lead from the snapshot's text to the document's. The snapshot
+    /// keeps its text, so that is checked, not assumed: wrong changes cost time, never the
+    /// result.
     /// - Parameters:
     ///   - snapshot: The presentation of an earlier revision of the same document.
     ///   - document: The document now.
@@ -24,16 +26,21 @@ extension DocumentAnalyzer {
     /// - Returns: The new presentation, which a ``PresentationTracker`` reports as replacing
     ///   only the blocks that changed.
     public func update(_ snapshot: PresentationSnapshot, to document: SourceDocument, through changes: [[TextReplacement]]) -> PresentationSnapshot {
+        let basis = self.basis(of: document)
         let isPossible =
-            snapshot.isSegmented == true && snapshot.document == document.identity.uri
+            snapshot.document == document.identity.uri && snapshot.generation == self.generation
             && document.revision.value - snapshot.revision.value == changes.count && Self.isIncremental(document.identity.format) == true
-        guard isPossible == true, let range = ChangedRange(oldLength: snapshot.sourceLength, newLength: document.text.utf8Count, changes: changes) else {
+        guard isPossible == true, let old = snapshot.basis, old.isCompatible(with: basis) == true,
+            let range = ChangedRange(oldLength: old.text.utf8Count, newLength: document.text.utf8Count, changes: changes),
+            range.isConfirmed(by: old.text, and: document.text) == true
+        else {
             return self.analyze(document)
         }
         guard range.start < range.oldEnd || range.start < range.newEnd else {
             let derivation = SnapshotDerivation(previousRevision: snapshot.revision, removedBlocks: 0 ..< 0, insertedBlocks: 0 ..< 0)
             return PresentationSnapshot(
-                document: snapshot.document, revision: document.revision, segments: snapshot.segments, startLine: 1, isSegmented: true, derivation: derivation)
+                document: snapshot.document, revision: document.revision, generation: self.generation, segments: snapshot.segments, startLine: 1, basis: basis,
+                derivation: derivation)
         }
         return self.reanalyze(snapshot, document: document, range: range) ?? self.analyze(document)
     }
@@ -88,7 +95,7 @@ extension DocumentAnalyzer {
         guard fresh.contains(where: \.isHeader) == false, segments[first ..< found.resumed].contains(where: \.isHeader) == false else {
             return nil
         }
-        return self.replacing(first ..< found.resumed, in: snapshot, with: fresh.map(self.presentationSegment), revision: document.revision)
+        return self.replacing(first ..< found.resumed, in: snapshot, with: fresh.map(self.presentationSegment), document: document)
     }
 
     private func segments(of text: String, format: SourceFormat, startingAt location: SourceLocation) -> [NormalizedSegment] {
@@ -134,7 +141,7 @@ extension DocumentAnalyzer {
 
     /// `snapshot` with the segments in `replaced` swapped for `fresh` ones, reporting the
     /// blocks that differ.
-    private func replacing(_ replaced: Range<Int>, in snapshot: PresentationSnapshot, with fresh: [PresentationSegment], revision: SourceRevision) -> PresentationSnapshot {
+    private func replacing(_ replaced: Range<Int>, in snapshot: PresentationSnapshot, with fresh: [PresentationSegment], document: SourceDocument) -> PresentationSnapshot {
         let old = snapshot.segments[replaced].flatMap { $0.blocks.map(\.rebased) }
         let new = fresh.flatMap { $0.blocks.map(\.rebased) }
         var prefix = 0
@@ -153,6 +160,7 @@ extension DocumentAnalyzer {
         // Array and ArraySlice; SwiftPM's command line accepts it either way.
         let segments: [PresentationSegment] = Array(snapshot.segments[..<replaced.lowerBound]) + fresh + Array(snapshot.segments[replaced.upperBound...])
         return PresentationSnapshot(
-            document: snapshot.document, revision: revision, segments: segments, startLine: snapshot.starts[0].line, isSegmented: true, derivation: derivation)
+            document: snapshot.document, revision: document.revision, generation: self.generation, segments: segments, startLine: snapshot.starts[0].line,
+            basis: self.basis(of: document), derivation: derivation)
     }
 }

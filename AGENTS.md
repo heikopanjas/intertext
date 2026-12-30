@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-30 (v0.22.0)
+**Last updated:** 2026-12-30 (v0.23.0)
 
 <!-- {preamble} -->
 
@@ -168,7 +168,12 @@ testing, and concurrency skills) live in `.claude/skills/`.
   `resuming: true` skips. Third, normalization state crosses nodes only through what
   `Normalizer+Segments` knows (`carriesState`, `isHeader`); new cross-node state must be
   added there. Segment positions are relative to `PresentationSegment.base` and shift on
-  read; never store absolute positions in a segment after analysis
+  read; never store absolute positions in a segment after analysis. Since v0.23.0 a snapshot
+  keeps what it is based on (`SnapshotBasis`: text, format, theme) and its analyzer's
+  `generation`, and `update` reuses nothing when one of them differs or when the text outside
+  the reported changes isn't the same. The comparison is cheap because snapshots share their
+  chunks (`TextSnapshot.isIdentical(in:to:in:)`). Anything new that shapes a presentation
+  belongs in the basis, or, when it can't be compared, behind the generation
 - **Live workspace and host contract** (implemented in v0.14.0, see Milestone 7 in
   `Docs/intertext_software_design.md`): `IntertextHost`'s `LiveWorkspace` is the only place that
   joins `Workspace` and `EditingSession`. Edits go through its `perform`/`apply` so they
@@ -463,6 +468,11 @@ testing, and concurrency skills) live in `.claude/skills/`.
   their scanner with `SourceScanner(regionText, startingAt: regionAbsoluteStart)` and only ever
   increment. Never build a `SourceLocation` by adding to another's `utf8Offset` — that's the
   one pattern change here from Phase 1
+- **Excerpts** (since v0.23.0): one budget of grapheme clusters runs through a transclusion and
+  everything nested in it, and `Workspace.truncated` expands a nested transclusion only when it
+  gets there. Only code and verbatim text keep whole lines; a table is cut in the cell where the
+  budget ends, and the later cells of that row stay as empty ones. A new block kind needs its
+  own rule there, or it is kept whole
 - **Links are written by `LinkSyntax` only** (since v0.22.0): it parses each link once and returns
   nothing when the format would read something else, so `createLink` can return `nil` and a move
   plan falls back to an ID. In org a target's brackets are escaped with a backslash
@@ -478,7 +488,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 262 files and `Tests/` 114 as of v0.22.0). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 264 files and `Tests/` 116 as of v0.23.0). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -517,7 +527,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.22.0 (262 source files, 3751 regions, 8832 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.23.0 (264 source files, 3793 regions, 8954 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

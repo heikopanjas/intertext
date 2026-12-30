@@ -7,8 +7,9 @@ extension Workspace {
     ///
     /// The steps run in a fixed order: take the target's content (a whole document, a
     /// heading's subtree, or one block), drop the heading line for `only-contents`, keep the
-    /// requested `lines`, parse the result in the target's format, expand nested transclusions,
-    /// then apply the display mode. Cycle detection tracks the targets on the current expansion
+    /// requested `lines`, parse the result in the target's format, then expand nested
+    /// transclusions and apply the display mode. An excerpt expands only the nested
+    /// transclusions it gets to. Cycle detection tracks the targets on the current expansion
     /// path, so two different fragments of one document aren't a cycle.
     /// - Parameters:
     ///   - transclusion: A transclusion block from `file`'s document.
@@ -24,14 +25,18 @@ extension Workspace {
         depthLimit: Int = 8,
         displayMode: (TransclusionBlock) -> TransclusionDisplayMode = { $0.displayMode ?? .full }
     ) -> TransclusionExpansion {
-        return self.expand(transclusion, in: file, path: [], depthLimit: depthLimit, displayMode: displayMode)
+        var budget = Self.unlimited
+        return self.expand(transclusion, in: file, path: [], depthLimit: depthLimit, budget: &budget, displayMode: displayMode)
     }
 
+    // `budget` is how many grapheme clusters of visible text the transclusions around this one
+    // still have room for. What this one shows is taken off it.
     private func expand(
         _ transclusion: TransclusionBlock,
         in file: FileKey,
         path: [LinkTarget],
         depthLimit: Int,
+        budget: inout Int,
         displayMode: (TransclusionBlock) -> TransclusionDisplayMode
     ) -> TransclusionExpansion {
         let mode = displayMode(transclusion)
@@ -61,14 +66,37 @@ extension Workspace {
         }
 
         let text = Self.selectedText(of: target, at: resolution.span, selection: transclusion.selection)
-        let blocks = Self.normalize(target.tree.reparsed(text)).document.blocks
-        let nested = Self.transclusions(in: blocks).map {
-            return self.expand($0, in: targetFile, path: path + [resolution.target], depthLimit: depthLimit, displayMode: displayMode)
+        var blocks = Self.normalize(target.tree.reparsed(text)).document.blocks
+        func expandNested(_ nested: TransclusionBlock, budget: inout Int) -> TransclusionExpansion {
+            return self.expand(nested, in: targetFile, path: path + [resolution.target], depthLimit: depthLimit, budget: &budget, displayMode: displayMode)
         }
-        let excerpt = Self.excerpt(blocks, nested: nested, mode: mode)
-        expansion.blocks = excerpt.blocks
-        expansion.nested = excerpt.nested
+        let limit = Self.limit(of: mode, within: budget, blocks: &blocks)
+        guard limit < Self.unlimited else {
+            expansion.blocks = blocks
+            expansion.nested = Self.transclusions(in: blocks).map { nested in
+                var unlimited = Self.unlimited
+                return expandNested(nested, budget: &unlimited)
+            }
+            return expansion
+        }
+        var remaining = limit
+        (expansion.blocks, expansion.nested) = Self.truncated(blocks, budget: &remaining, expand: expandNested)
+        // What is shown here counts for the excerpts around it, too.
+        budget -= budget < Self.unlimited ? limit - remaining : 0
         return expansion
+    }
+
+    /// How much visible text `mode` has room for within `budget`. An excerpt without a length
+    /// is its first block, to which `blocks` is reduced.
+    private static func limit(of mode: TransclusionDisplayMode, within budget: Int, blocks: inout [Block]) -> Int {
+        guard case .excerpt(let maxLength) = mode else {
+            return budget
+        }
+        guard let maxLength else {
+            blocks = Array(blocks.prefix(1))
+            return budget
+        }
+        return min(maxLength, budget)
     }
 
     /// The target's selected source text: the content at `span` (or the whole document when

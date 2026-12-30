@@ -22,15 +22,6 @@ struct LinkRoundTripTests {
         return workspace
     }
 
-    private static func applying(_ edits: [FileEdit], to sources: [FileKey: String]) throws -> [FileKey: String] {
-        var edited = sources
-        for edit in edits.sorted(by: { $0.edit.range.start.utf8Offset > $1.edit.range.start.utf8Offset }) {
-            let source = try #require(edited[edit.file])
-            edited[edit.file] = try #require(edit.edit.applied(to: source))
-        }
-        return edited
-    }
-
     private static func heading(_ workspace: Workspace, _ file: FileKey, _ index: Int = 0) throws -> LinkDestination {
         let spans = try #require(workspace.files[file]).document.blocks.compactMap { block -> SourceSpan? in
             guard case .heading(let heading) = block else {
@@ -112,7 +103,7 @@ struct LinkRoundTripTests {
         let sources: [FileKey: String] = [target: source, Self.org: ":PROPERTIES:\n:ID: r\n:END:\n"]
         let workspace = try Self.workspace(sources)
         let creation = try #require(workspace.createLink(to: try Self.heading(workspace, target, index), in: Self.org, at: .start, label: "x", kind: .link))
-        let after = try Self.workspace(try Self.applying(creation.edits, to: sources))
+        let after = try Self.workspace(try EditFixture.applying(creation.edits, to: sources))
         let headings = try #require(after.files[target]).document.blocks.compactMap { block -> String? in
             guard case .heading(let heading) = block else {
                 return nil
@@ -161,7 +152,7 @@ struct LinkRoundTripTests {
         #expect(plan.updates.filter { $0.link.source == Self.markdown }.allSatisfy { $0.reason == .rewritePath } == true)
         var moved = sources
         moved[new] = moved.removeValue(forKey: old)
-        let after = try Self.workspace(try Self.applying(plan.idInsertions + plan.updates.flatMap(\.edits), to: moved))
+        let after = try Self.workspace(try EditFixture.applying(plan.idInsertions + plan.updates.flatMap(\.edits), to: moved))
         #expect(after.index.brokenLinks.isEmpty == true)
         #expect(after.index.links(from: Self.org).count == 3)
         #expect(after.index.links(from: Self.markdown).count == 2)

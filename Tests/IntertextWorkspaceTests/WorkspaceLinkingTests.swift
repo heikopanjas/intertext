@@ -74,11 +74,7 @@ struct WorkspaceLinkingTests {
     /// and returns what the new link resolves to.
     private func linkAndResolve(_ workspace: Workspace, to destination: LinkDestination) throws -> (creation: LinkCreation, target: LinkTarget) {
         let creation = try #require(workspace.createLink(to: destination, in: Self.reader, at: .start, label: "x", kind: .link))
-        var sources = Self.sources
-        for edit in creation.edits.reversed() {
-            sources[edit.file] = try #require(edit.edit.applied(to: try #require(sources[edit.file])))
-        }
-        let after = try self.workspace(sources)
+        let after = try self.workspace(try EditFixture.applying(creation.edits, to: Self.sources))
         return (creation, after.index.resolve(.id(creation.id), from: Self.reader).target)
     }
 
@@ -250,14 +246,20 @@ struct WorkspaceLinkingTests {
             .quote([.paragraph(Paragraph(inlines: [.text("quoted")]))]),
             .paragraph(Paragraph(inlines: [.text("dropped")]))
         ]
-        let full = Workspace.excerpt(blocks, nested: [], mode: .excerpt(maxLength: 31))
+        let shorten = { (length: Int) in
+            var budget = length
+            return Workspace.truncated(blocks, budget: &budget) { block, _ in
+                return TransclusionExpansion(target: .unresolved(.notFound), status: .unresolved(.notFound), displayMode: block.displayMode ?? .full)
+            }
+        }
+        let full = shorten(31)
         #expect(full.blocks.count == 5)
         guard case .quote(let quoted) = full.blocks[4], case .paragraph(let inner) = quoted[0] else {
             Issue.record("expected a quote")
             return
         }
         #expect(inner.inlines == [.text("quote")])
-        #expect(Workspace.excerpt(blocks, nested: [], mode: .full).blocks.count == 6)
+        #expect(shorten(Workspace.unlimited).blocks == blocks)
     }
 
     @Test
@@ -271,8 +273,12 @@ struct WorkspaceLinkingTests {
         let transclusion = Block.transclusion(TransclusionBlock(link: Link(rawDestination: "x", label: [])))
         let expansion = TransclusionExpansion(target: .unresolved(.notFound), status: .unresolved(.notFound), displayMode: .full)
         let list = Block.list(ListBlock(kind: .unordered, items: [ListItem(blocks: [.paragraph(Paragraph(inlines: [.text("abc")]))]), ListItem(blocks: [transclusion])]))
-        let result = Workspace.excerpt([.paragraph(Paragraph(inlines: [.text("ab")])), list, transclusion], nested: [expansion, expansion], mode: .excerpt(maxLength: 4))
-        #expect(result.blocks.count == 2)
-        #expect(result.nested.isEmpty == true)
+        let blocks = [.paragraph(Paragraph(inlines: [.text("ab")])), list, transclusion]
+        for (length, count, nested) in [(4, 2, 0), (6, 3, 2)] {
+            var budget = length
+            let result = Workspace.truncated(blocks, budget: &budget) { _, _ in return expansion }
+            #expect(result.blocks.count == count)
+            #expect(result.nested.count == nested)
+        }
     }
 }

@@ -175,6 +175,141 @@ struct IncrementalAnalysisTests {
         #expect(updated.blocks == snapshot.blocks)
     }
 
+    // MARK: - What a snapshot may be reused for
+
+    private static let bold = Theme(rules: [StyleRule(selector: .paragraph, textStyle: TextStyleOverrides(fontWeight: .bold))])
+
+    /// `count` paragraphs that look the same in both formats, the last one a transclusion.
+    private static func shared(_ count: Int, format: SourceFormat) -> String {
+        let paragraphs = (0 ..< count).map { return "Paragraph \($0) here.\n\n" }.joined()
+        return paragraphs + (format == .org ? "#+TRANSCLUDE: [[file:t.org]]\n" : "[T](t.md) <!-- transclude -->\n")
+    }
+
+    /// Every block, style, origin, and changed range is that of a full analysis, also when the analyzer isn't the one the snapshot is from.
+    @Test(arguments: [SourceFormat.markdown, .org])
+    func anotherThemeOrGenerationAnalyzesEverything(format: SourceFormat) throws {
+        let shows = { (text: String) -> @Sendable (TransclusionBlock) -> [Block] in
+            return { _ in return [.paragraph(Paragraph(inlines: [.text(text)]))] }
+        }
+        let first = DocumentAnalyzer(transclusions: shows("alt"))
+        var document = self.document(Self.shared(6, format: format), format: format)
+        let snapshot = first.analyze(document)
+        let change = try document.replace([TextReplacement(range: 50 ..< 50, text: "!")])
+        for analyzer in [
+            DocumentAnalyzer(theme: Self.bold, transclusions: shows("alt")), DocumentAnalyzer(theme: Self.bold, generation: 1, transclusions: shows("alt")),
+            DocumentAnalyzer(generation: 1, transclusions: shows("neu"))
+        ] {
+            let full = analyzer.analyze(document)
+            let updated = analyzer.update(snapshot, to: document, through: [change.replacements])
+            #expect(updated == full)
+            #expect(updated.blocks == full.blocks)
+            #expect(updated.derivation == nil)
+            #expect(updated.generation == analyzer.generation)
+            var tracker = PresentationTracker(document: PresentationFixture.uri)
+            _ = tracker.offer(snapshot)
+            var reference = PresentationTracker(document: PresentationFixture.uri)
+            _ = reference.offer(snapshot)
+            #expect(tracker.offer(updated) == reference.offer(full))
+        }
+        // The same analyzer still updates only what changed.
+        #expect(first.update(snapshot, to: document, through: [change.replacements]).derivation?.insertedBlocks.count == 1)
+    }
+
+    /// The text is the same and its look isn't: the newer generation takes the place, whichever result comes first.
+    @Test(arguments: [SourceFormat.markdown, .org])
+    func aNewerGenerationReplacesTheSameRevision(format: SourceFormat) throws {
+        let document = self.document(Self.shared(3, format: format), format: format, revision: 4)
+        let old = DocumentAnalyzer(transclusions: { _ in return [.paragraph(Paragraph(inlines: [.text("alt")]))] })
+        let shown = old.analyze(document)
+        let target = DocumentAnalyzer(generation: 1, transclusions: { _ in return [.paragraph(Paragraph(inlines: [.text("neu")]))] })
+        let changed = target.update(shown, to: document, through: [])
+        #expect(changed == target.analyze(document))
+        var tracker = PresentationTracker(document: PresentationFixture.uri)
+        _ = tracker.offer(shown)
+        #expect(tracker.offer(old.analyze(document)) == nil)
+        let update = tracker.offer(changed)
+        #expect(update?.previousRevision == SourceRevision(4))
+        #expect(update?.revision == SourceRevision(4))
+        // Only what the transclusion shows is another block.
+        #expect(update?.removedBlocks == 4 ..< 5)
+        #expect(update?.insertedBlocks == 4 ..< 5)
+        #expect(tracker.isCurrent == true)
+        #expect(tracker.offer(shown) == nil)
+        #expect(tracker.presentation?.blocks.contains { $0.text == "neu" } == true)
+        // An older text never comes back, however new its look is.
+        let earlier = self.document("Earlier.\n", format: format, revision: 3)
+        #expect(tracker.offer(DocumentAnalyzer(theme: Self.bold, generation: 9).analyze(earlier)) == nil)
+        // A theme changes every block it is about.
+        let themed = DocumentAnalyzer(theme: Self.bold, generation: 2, transclusions: { _ in return [] }).analyze(document)
+        #expect(tracker.offer(themed)?.insertedBlocks.lowerBound == 0)
+    }
+
+    /// The update knows its blocks only against the snapshot it was made from.
+    @Test
+    func aDerivationCountsOnlyForItsOwnSnapshot() throws {
+        var document = self.document(Self.paragraphs(4), format: .markdown)
+        let plain = DocumentAnalyzer()
+        let themed = DocumentAnalyzer(theme: Self.bold)
+        let shown = themed.analyze(document)
+        let other = plain.analyze(document)
+        let built = PresentationSnapshot(document: PresentationFixture.uri, revision: .initial, content: other.content, origins: [], generation: 0)
+        let change = try document.replace([TextReplacement(range: 100 ..< 100, text: "x")])
+        let updated = plain.update(other, to: document, through: [change.replacements])
+        #expect(updated.derivation?.insertedBlocks == 2 ..< 3)
+        for (previous, isWhole) in [(shown, true), (built, true), (other, false)] {
+            var tracker = PresentationTracker(document: PresentationFixture.uri)
+            _ = tracker.offer(previous)
+            #expect(tracker.offer(updated)?.insertedBlocks == (isWhole == true ? 0 ..< 4 : 2 ..< 3))
+        }
+    }
+
+    /// Changes that add up in length but name another place are noticed by the text.
+    @Test(arguments: [SourceFormat.markdown, .org])
+    func wrongChangesNeverShowWrongText(format: SourceFormat) throws {
+        var document = self.document(Self.shared(6, format: format), format: format)
+        let snapshot = Self.analyzer.analyze(document)
+        let length = document.text.utf8Count
+        _ = try document.replace([TextReplacement(range: 0 ..< 1, text: "F")])
+        let full = Self.analyzer.analyze(document)
+        let invented = [
+            [TextReplacement(range: length - 1 ..< length, text: "\n")], [TextReplacement(range: 40 ..< 41, text: "x")], [TextReplacement(range: -5 ..< -4, text: "x")],
+            [TextReplacement(range: length + 3 ..< length + 4, text: "x")], [TextReplacement(range: 0 ..< length, text: ""), TextReplacement(range: 0 ..< length, text: "")],
+            []
+        ]
+        for replacements in invented {
+            let updated = Self.analyzer.update(snapshot, to: document, through: [replacements])
+            #expect(updated == full)
+            #expect(updated.derivation == nil)
+        }
+    }
+
+    /// Any list of changes gives the result of a full analysis: made up ones, and right ones for a text that shares nothing with the old one.
+    @Test
+    func anyChangesGiveTheRightResult() throws {
+        var incremental = 0
+        for seed in 0 ..< 40 {
+            var random = SeededRandom(seed: UInt64(seed))
+            let text = (0 ..< 16).map { _ in return random.pick(Self.markdownPieces) }.joined()
+            var document = self.document(text, format: .markdown)
+            let snapshot = Self.analyzer.analyze(document)
+            let place = text.utf8.count / 2
+            var start = place
+            while document.text.text(in: start ..< start) == nil {
+                start -= 1
+            }
+            let change = try document.replace([TextReplacement(range: start ..< start, text: "neu ")])
+            let copy = self.document(document.text.string, format: .markdown, revision: 1)
+            let full = Self.analyzer.analyze(document)
+            let shifted = change.replacements.map { return TextReplacement(range: max(0, $0.range.lowerBound - 7) ..< max(0, $0.range.upperBound - 7), text: $0.text) }
+            for (target, changes) in [(document, change.replacements), (copy, change.replacements), (document, shifted), (copy, shifted)] {
+                let updated = Self.analyzer.update(snapshot, to: target, through: [changes])
+                #expect(updated == full, "seed \(seed)")
+                incremental += updated.derivation == nil ? 0 : 1
+            }
+        }
+        #expect(incremental > 60)
+    }
+
     @Test
     func emptyDocumentsShowNothing() {
         let snapshot = Self.analyzer.analyze(self.document("", format: .markdown))

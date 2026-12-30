@@ -4,34 +4,34 @@ import IntertextCore
 ///
 /// Code and plain text keep their exact layout: they are cut only at line ends, so an excerpt
 /// never splits a line or touches its whitespace, and the line that exhausts the budget is
-/// kept whole.
+/// kept whole. Everything else, tables included, is cut inside its text.
 extension Workspace {
-    /// `blocks` and their nested expansions shortened for `mode`. Only `.excerpt` shortens:
-    /// with a length, visible text is cut after that many grapheme clusters, counting nested
-    /// expansions where they appear; without one, only the first block is kept.
-    static func excerpt(_ blocks: [Block], nested: [TransclusionExpansion], mode: TransclusionDisplayMode) -> (blocks: [Block], nested: [TransclusionExpansion]) {
-        guard case .excerpt(let maxLength) = mode else {
-            return (blocks, nested)
-        }
-        guard let maxLength else {
-            let first = Array(blocks.prefix(1))
-            return (first, Array(nested.prefix(Self.transclusions(in: first).count)))
-        }
-        var budget = maxLength
-        var remaining = ArraySlice(nested)
-        var kept: [TransclusionExpansion] = []
-        let shortened = Self.truncated(blocks, budget: &budget, nested: &remaining, kept: &kept)
-        return (shortened, kept)
+    /// The budget of content that isn't shortened. It never runs out.
+    static let unlimited = Int.max
+
+    /// `blocks` with visible text cut once `budget`, a number of grapheme clusters, is used up,
+    /// counting expansions of nested transclusions where they appear.
+    /// - Parameters:
+    ///   - blocks: The blocks to shorten.
+    ///   - budget: What is left; reduced by what is kept. Whole lines can take it below zero.
+    ///   - expand: Expands a nested transclusion within the budget. It is called only for
+    ///     transclusions the excerpt gets to, so nothing is read and parsed to be thrown away.
+    /// - Returns: The blocks that are kept, with one expansion for each transclusion in them.
+    static func truncated(
+        _ blocks: [Block],
+        budget: inout Int,
+        expand: (TransclusionBlock, inout Int) -> TransclusionExpansion
+    ) -> (blocks: [Block], nested: [TransclusionExpansion]) {
+        var nested: [TransclusionExpansion] = []
+        let result = Self.truncated(blocks, budget: &budget, nested: &nested, expand: expand)
+        return (result, nested)
     }
 
-    /// Keeps blocks while budget remains; the block that exhausts it is cut where it can be.
-    /// Each transclusion block consumes the next nested expansion, shortened with the same
-    /// budget.
     private static func truncated(
         _ blocks: [Block],
         budget: inout Int,
-        nested: inout ArraySlice<TransclusionExpansion>,
-        kept: inout [TransclusionExpansion]
+        nested: inout [TransclusionExpansion],
+        expand: (TransclusionBlock, inout Int) -> TransclusionExpansion
     ) -> [Block] {
         var result: [Block] = []
         for block in blocks where budget > 0 {
@@ -51,37 +51,40 @@ extension Workspace {
                 case .list(var list):
                     var items: [ListItem] = []
                     for var item in list.items where budget > 0 {
-                        item.blocks = Self.truncated(item.blocks, budget: &budget, nested: &nested, kept: &kept)
+                        item.blocks = Self.truncated(item.blocks, budget: &budget, nested: &nested, expand: expand)
                         items.append(item)
                     }
-                    Self.dropExpansions(for: list.items.dropFirst(items.count).flatMap(\.blocks), from: &nested)
                     list.items = items
                     result.append(.list(list))
                 case .quote(let quoted):
-                    result.append(.quote(Self.truncated(quoted, budget: &budget, nested: &nested, kept: &kept)))
-                case .transclusion:
-                    var expansion = nested.removeFirst()
-                    var inner = ArraySlice(expansion.nested)
-                    var innerKept: [TransclusionExpansion] = []
-                    expansion.blocks = Self.truncated(expansion.blocks, budget: &budget, nested: &inner, kept: &innerKept)
-                    expansion.nested = innerKept
-                    kept.append(expansion)
+                    result.append(.quote(Self.truncated(quoted, budget: &budget, nested: &nested, expand: expand)))
+                case .transclusion(let transclusion):
+                    nested.append(expand(transclusion, &budget))
                     result.append(block)
-                case .table(let table):
-                    budget -= table.rows.flatMap(\.cells).reduce(0) { $0 + $1.inlines.plainText.count }
-                    result.append(block)
+                case .table(var table):
+                    table.rows = Self.truncated(table.rows, budget: &budget)
+                    result.append(.table(table))
                 default:
                     result.append(block)
             }
         }
-        Self.dropExpansions(for: Array(blocks.dropFirst(result.count)), from: &nested)
         return result
     }
 
-    /// Expansions whose transclusion blocks were cut away aren't shown either; dropping them
-    /// keeps the remaining expansions aligned with their blocks.
-    private static func dropExpansions(for blocks: [Block], from nested: inout ArraySlice<TransclusionExpansion>) -> Void {
-        nested.removeFirst(Self.transclusions(in: blocks).count)
+    /// The rows up to the cell that exhausts the budget, which is cut like other text. The
+    /// cells after it in its row are kept empty, so the row still has all its columns.
+    private static func truncated(_ rows: [TableRow], budget: inout Int) -> [TableRow] {
+        var result: [TableRow] = []
+        for var row in rows where budget > 0 {
+            if case .cells(var cells) = row.content {
+                for index in cells.indices {
+                    cells[index].inlines = Self.truncated(cells[index].inlines, budget: &budget)
+                }
+                row.content = .cells(cells)
+            }
+            result.append(row)
+        }
+        return result
     }
 
     /// The lines of `text`, with their terminators, while budget remains; each line costs its

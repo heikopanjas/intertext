@@ -149,6 +149,23 @@ enum TextTree {
         return Self.byte(node.right, at: inChunk - node.chunk.count)
     }
 
+    /// Appends the pieces of the chunks between `lower` and `upper`, in order and without
+    /// copying their bytes.
+    static func appendSlices(_ node: TextNode?, from lower: Int, to upper: Int, into slices: inout [ArraySlice<UInt8>]) -> Void {
+        guard let node, lower < upper else {
+            return
+        }
+        let chunkStart = Self.metrics(node.left).utf8
+        let chunkEnd = chunkStart + node.chunk.count
+        Self.appendSlices(node.left, from: lower, to: min(upper, chunkStart), into: &slices)
+        let start = max(lower, chunkStart)
+        let end = min(upper, chunkEnd)
+        if start < end {
+            slices.append(node.chunk.bytes(in: (start - chunkStart) ..< (end - chunkStart)))
+        }
+        Self.appendSlices(node.right, from: max(lower, chunkEnd) - chunkEnd, to: upper - chunkEnd, into: &slices)
+    }
+
     /// Appends the bytes in `lower ..< upper` to `bytes`. Offsets outside the text are ignored.
     static func append(_ node: TextNode?, from lower: Int, to upper: Int, into bytes: inout [UInt8]) -> Void {
         guard let node, lower < upper else {

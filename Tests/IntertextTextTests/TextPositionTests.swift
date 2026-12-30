@@ -47,6 +47,21 @@ struct TextPositionTests {
         #expect(snapshot.position(at: 3) == nil)
     }
 
+    /// A client may ask for the end of a line with the largest number there is.
+    @Test(arguments: [PositionEncoding.utf8, .utf16])
+    func theLargestPositionsAreClampedToo(encoding: PositionEncoding) {
+        let snapshot = TextSnapshot("\u{1F600}\na\u{1F600}b\r\nc")
+        for (line, end) in [(0, 4), (1, 11), (2, 14)] {
+            #expect(snapshot.offset(of: TextPosition(line: line, character: .max), encoding: encoding) == end)
+            #expect(snapshot.offset(of: TextPosition(line: line, character: 20), encoding: encoding) == end)
+            #expect(snapshot.offset(of: TextPosition(line: line, character: -1), encoding: encoding) == nil)
+            #expect(snapshot.offset(of: TextPosition(line: line, character: .min), encoding: encoding) == nil)
+        }
+        // The second line's emoji starts after one unit, so the next one is inside it.
+        #expect(snapshot.offset(of: TextPosition(line: 1, character: 2), encoding: encoding) == nil)
+        #expect(snapshot.offset(of: TextPosition(line: .max, character: .max), encoding: encoding) == nil)
+    }
+
     @Test(arguments: [TextPosition(line: 2, character: 0), TextPosition(line: -1, character: 0), TextPosition(line: 0, character: -1)])
     func positionsOutsideTheTextAreRejected(position: TextPosition) {
         #expect(TextSnapshot("ab\ncd").offset(of: position) == nil)
