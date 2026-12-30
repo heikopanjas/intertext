@@ -1,5 +1,6 @@
 import IntertextCore
 import IntertextIndex
+import IntertextOrg
 
 /// Move plans: the edits that keep links pointing at a moved file, and at its own targets.
 extension Workspace {
@@ -7,9 +8,10 @@ extension Workspace {
     ///
     /// The plan covers path links in other files that resolve to `old`, then path links in the
     /// moved file whose spelling would name a different file from `new`. `id:` links follow the
-    /// move by themselves. Within a root, a path is rewritten; across roots it becomes an `id:`
-    /// link to the document, or, when the link has an anchor, to the heading or block the
-    /// anchor matches, assigning it an ID if it has none.
+    /// move by themselves. Within a root, a path is rewritten; across roots, and where the
+    /// format can't write the new path, such as one with `::` in org, it becomes an `id:` link to
+    /// the document, or, when the link has an anchor, to the heading or block the anchor
+    /// matches, assigning it an ID if it has none.
     /// - Parameters:
     ///   - old: The file's current key.
     ///   - new: The key it moves to.
@@ -30,9 +32,7 @@ extension Workspace {
                 continue
             }
             let skipped = after.resolve(link.address, from: link.source).target
-            if link.source.root == new.root {
-                let path = link.source.relativePath(to: new)
-                let edit = Self.pathRewrite(link, to: path, editing: link.source)
+            if link.source.root == new.root, let edit = Self.pathRewrite(link, to: link.source.relativePath(to: new), anchor: anchor, editing: link.source) {
                 updates.append(LinkUpdate(link: link, reason: .rewritePath, edits: [edit], targetIfSkipped: skipped))
             }
             else {
@@ -51,8 +51,7 @@ extension Workspace {
                 continue
             }
             let skipped = after.resolve(link.address, from: new).target
-            if destination.root == new.root {
-                let edit = Self.pathRewrite(link, to: new.relativePath(to: destination), editing: new)
+            if destination.root == new.root, let edit = Self.pathRewrite(link, to: new.relativePath(to: destination), anchor: anchor, editing: new) {
                 updates.append(LinkUpdate(link: link, reason: .rewritePath, edits: [edit], targetIfSkipped: skipped))
             }
             else {
@@ -95,26 +94,28 @@ extension Workspace {
                 insertions.append(rekeyed)
             }
         }
-        let edit = FileEdit(file: file, edit: SourceEdit(range: link.destinationSpan, replacement: "id:\(identity.id)"))
+        let edit = FileEdit(file: file, edit: SourceEdit(range: link.destinationSpan, replacement: LinkSyntax(isOrg: Self.isOrg(link.source)).destination(id: identity.id)))
         return LinkUpdate(link: link, reason: .convertToID, edits: [edit], targetIfSkipped: skipped)
     }
 
     /// Rewrites the path part of `link`'s destination to `path`, keeping the format's prefix
     /// and anchor as written: org's `file:` and `::search`, Markdown's `file:` and `#fragment`.
-    private static func pathRewrite(_ link: DocumentLink, to path: String, editing file: FileKey) -> FileEdit {
+    /// `nil` when the link wouldn't name `path` then.
+    private static func pathRewrite(_ link: DocumentLink, to path: String, anchor: Anchor?, editing file: FileKey) -> FileEdit? {
         let raw = link.rawDestination
         var replacement: String
         if Self.isOrg(link.source) == true {
             let search = raw.firstRange(of: "::").map { String(raw[$0.lowerBound...]) } ?? ""
+            let written = OrgLinkEscape.escaped(path) + search
             if raw.hasPrefix("file:") == true {
-                replacement = "file:" + path + search
+                replacement = "file:" + written
             }
             else if path.hasPrefix("../") == true {
-                replacement = path + search
+                replacement = written
             }
             else {
                 // org reads an untyped link as a path only with a leading ./ or ../.
-                replacement = "./" + path + search
+                replacement = "./" + written
             }
         }
         else {
@@ -123,6 +124,10 @@ extension Workspace {
             if raw.hasPrefix("file:") == true {
                 replacement = "file:" + replacement
             }
+        }
+        let isDotted = replacement.hasPrefix("./") == true && path.hasPrefix("./") == false
+        guard LinkSyntax(isOrg: Self.isOrg(link.source)).reads(replacement, as: isDotted == true ? "./" + path : path, anchor: anchor) == true else {
+            return nil
         }
         return FileEdit(file: file, edit: SourceEdit(range: link.destinationSpan, replacement: replacement))
     }

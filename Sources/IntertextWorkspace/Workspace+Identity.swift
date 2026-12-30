@@ -33,7 +33,7 @@ extension Workspace {
     /// The edit that writes `id` into a file without an ID carrier: a new line in the existing
     /// drawer or front matter, a new drawer or front matter at the top of the file, or a
     /// `intertext-id:` marker after a code file's shebang and encoding lines, using the file's own
-    /// line terminator. `nil` for plain text and for code in a language without comments.
+    /// line terminator. `nil` for plain text and for code without a safe place for a marker.
     static func idInsertion(_ id: String, into tree: ParsedSyntaxTree) -> SourceEdit? {
         switch tree {
             case .org(let orgTree):
@@ -51,7 +51,7 @@ extension Workspace {
             case .text:
                 return nil
             case .code(let source, let language):
-                return language.comment.map { CodeHeader(source: source, comment: $0).markerInsertion(id: id) }
+                return CodeHeader.markerInsertion(id: id, into: source, language: language)
         }
     }
 

@@ -27,6 +27,12 @@ public struct DocumentIndex: Sendable, Equatable {
         return self.entries[file]?.summary
     }
 
+    /// Every ID that a document, heading, or fragment claims, in no order, for hosts that offer or
+    /// compare IDs in their own way, such as whatever their case.
+    public var ids: [String] {
+        return Array(self.idClaims.keys)
+    }
+
     /// The files that claim `id` for the document or one of its headings, sorted.
     public func files(claimingID id: String) -> [FileKey] {
         return Set((self.idClaims[id] ?? []).map(\.file)).sorted()

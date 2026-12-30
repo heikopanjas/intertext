@@ -13,5 +13,8 @@ struct OpenFile: Sendable {
     var savePoint: SavePoint?
     var diskVersion: DiskVersion?
     var conflict: DiskConflict?
+    /// Changes with everything the host reports about the file on disk, and with every opening,
+    /// so a save that started before is told apart.
+    var generation: Int
     var journal: RecoveryJournal
 }

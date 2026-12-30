@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-30 (v0.21.2)
+**Last updated:** 2026-12-30 (v0.22.0)
 
 <!-- {preamble} -->
 
@@ -194,7 +194,8 @@ testing, and concurrency skills) live in `.claude/skills/`.
   updates parents and cookies in org files only; Markdown task lists have no partial state
 - **File tags and plain text** (implemented in v0.18.0, see Phase M in
   `Docs/implementation_plan.md`): `Metadata.fields` keeps one value per lowercased key, so
-  anything that can repeat, like `#+FILETAGS:`, gets its own merged field (`Metadata.tags`).
+  anything that can repeat, like `#+FILETAGS:`, gets its own merged field (`Metadata.tags`),
+  split at colons and white space as in org.
   `[Inline].plainText` lives in `IntertextCore` and is public; `IntertextIndex` uses it for
   slugs, titles, and labels, so changing it changes link resolution
 - **Typography properties** (implemented in v0.19.0, see Phase N in
@@ -356,7 +357,9 @@ testing, and concurrency skills) live in `.claude/skills/`.
   closing a document, by a new edit after undo, or by the limits, goes through
   `EditHistory.invalidate`, which takes along everything that can't be replayed without it, in all
   documents; `SharedHistoryTests` checks random sequences against full texts. Grouping never reads
-  a clock, so command replay is deterministic; keep it that way. `Selection.map` walks
+  a clock, so command replay is deterministic; keep it that way. A session never uses a revision
+  twice (`firstRevision`), and a `SaveRequest` fits one `OpenFile.generation`, so stale work is
+  rejected; anything new that is prepared for later needs one of the two. `Selection.map` walks
   replacements in text order with running offsets, so insertions sharing an offset keep
   their order. Grapheme caret steps live in `IntertextText` and segment a window that starts
   at a boundary known from two bytes (after a line terminator, between two ASCII
@@ -460,6 +463,13 @@ testing, and concurrency skills) live in `.claude/skills/`.
   their scanner with `SourceScanner(regionText, startingAt: regionAbsoluteStart)` and only ever
   increment. Never build a `SourceLocation` by adding to another's `utf8Offset` — that's the
   one pattern change here from Phase 1
+- **Links are written by `LinkSyntax` only** (since v0.22.0): it parses each link once and returns
+  nothing when the format would read something else, so `createLink` can return `nil` and a move
+  plan falls back to an ID. In org a target's brackets are escaped with a backslash
+  (`OrgLinkEscape`) and a label ends at the first `]]`, checked against org 9.8.7. An ID is
+  inserted only when the element, and nothing else, has it afterwards (`identifies`), and never
+  when it is claimed already. New markers in code need `CodeHeader.markerInsertion(id:into:language:)`,
+  which knows files whose first line has to stay first
 - **Emphasis content is a region of its own:** in `OrgInlineParser`, a marker at the very start or end of
   another emphasis's content needs no white space or punctuation beside it, so `/*both*/` is bold
   italic, as in Emacs's org-element (checked against org 9.8.7)
@@ -468,7 +478,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   is a real bug: `"\r\n"` is a single Swift `Character`, so Character-level substring search
   never matches a bare `"\r"` against it — use `text.utf8.contains(0x0D)` instead
 - **`Sources/` and `Tests/` both follow the `swift-coding-conventions` skill's one-primary-type-
-  per-file rule** (`Sources/` 260 files and `Tests/` 110 as of v0.21.2). Load that skill before writing, reviewing, or refactoring any
+  per-file rule** (`Sources/` 262 files and `Tests/` 114 as of v0.22.0). Load that skill before writing, reviewing, or refactoring any
   Swift code in this repo, per Swift Coding Standards below
 - **Swift Testing conventions** (from the `swift-testing-pro` skill, loaded alongside
   `swift-coding-conventions` for `Tests/` work): don't add `@Suite` to a test struct unless it
@@ -507,7 +517,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   result to a local `let` first, then `#expect` the local
 - Run with `swift test`
 - **Coverage goal: 100% line and region coverage across every `Sources/` target — achieved as
-  of v0.2.0** and held through v0.21.2 (260 source files, 3653 regions, 8652 lines), tracked with `Scripts/coverage.sh` (wraps
+  of v0.2.0** and held through v0.22.0 (262 source files, 3751 regions, 8832 lines), tracked with `Scripts/coverage.sh` (wraps
   `swift test --enable-code-coverage` + `xcrun llvm-cov report` over every `.xctest` bundle).
   The script exits non-zero when the TOTAL row reports any missed region or line, so CI
   enforces the gate. It runs tests with `--no-parallel`: with parallel Swift Testing

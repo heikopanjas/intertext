@@ -4,7 +4,7 @@ extension TextReplacement {
     /// The one replacement that turns `old` into `new`: everything between their common prefix
     /// and common suffix, both kept on Unicode scalar boundaries. Text outside it is unchanged,
     /// so selections there keep their place.
-    static func difference(from old: String, to new: String) -> TextReplacement {
+    public static func difference(from old: String, to new: String) -> TextReplacement {
         let oldBytes = Array(old.utf8)
         let newBytes = Array(new.utf8)
         let limit = min(oldBytes.count, newBytes.count)

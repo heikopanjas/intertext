@@ -132,7 +132,8 @@ extension Normalizer {
                     fields[keyword.key.lowercased()] = keyword.value
                 }
                 if keyword.key.uppercased() == "FILETAGS" {
-                    tags += keyword.value.split(separator: ":")
+                    // As org does, at colons and at white space: `:a:b:` and `a b` are the same tags.
+                    tags += keyword.value.split { $0 == ":" || $0.isWhitespace == true }
                 }
             }
         }
@@ -142,11 +143,12 @@ extension Normalizer {
     /// An empty `label` means the source had no description: no `[.text(target)]` is
     /// synthesized, since falling back to the destination is a presentation decision.
     func normalizedOrgLink(_ link: OrgLink) -> Link {
+        let target = OrgLinkEscape.unescaped(link.target)
         return Link(
-            destination: self.resolveURL(link.target),
+            destination: self.resolveURL(target),
             rawDestination: link.target,
             label: self.normalizeOrgInlines(link.label),
-            address: self.orgLinkAddress(link.target),
+            address: self.orgLinkAddress(target),
             span: link.span,
             destinationSpan: link.targetSpan
         )

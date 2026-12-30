@@ -13,7 +13,8 @@ import IntertextCore
 enum OrgInlineParser {
     static func parse(_ text: Substring, startingAt location: SourceLocation) -> [OrgInline] {
         var scanner = SourceScanner(text, startingAt: location)
-        return Self.parseInlines(&scanner, within: [])
+        var hasLabelEnd = true
+        return Self.parseInlines(&scanner, within: [], hasLabelEnd: &hasLabelEnd)
     }
 
     /// One emphasis/literal marker character an enclosing call is waiting to
@@ -38,7 +39,10 @@ enum OrgInlineParser {
     /// marker recognized here also closes itself, so if dispatch ran first, a
     /// nested call would mistake its parent's closer for a fresh opener and
     /// consume it, degrading the parent to literal text.
-    private static func parseInlines(_ scanner: inout SourceScanner, within open: [OpenDelimiter]) -> [OrgInline] {
+    ///
+    /// `hasLabelEnd` turns `false` once the rest of the region is known to have no `]]`, so a
+    /// text full of unfinished links isn't searched to its end for each of them.
+    private static func parseInlines(_ scanner: inout SourceScanner, within open: [OpenDelimiter], hasLabelEnd: inout Bool) -> [OrgInline] {
         var result: [OrgInline] = []
         var runStart = scanner.location
         var runStartIndex = scanner.index
@@ -50,7 +54,7 @@ enum OrgInlineParser {
 
             if scanner.current == "[", scanner.peek(1) == "[" {
                 let beforeAttempt = scanner
-                if let link = Self.parseLink(&scanner) {
+                if let link = Self.parseLink(&scanner, hasLabelEnd: &hasLabelEnd) {
                     Self.commit(.link(link), into: &result, runStart: &runStart, runStartIndex: &runStartIndex, before: beforeAttempt, in: scanner)
                     continue
                 }
@@ -61,7 +65,7 @@ enum OrgInlineParser {
 
             if let marker = scanner.current.flatMap(OrgEmphasisMarker.init(character:)) {
                 let beforeAttempt = scanner
-                if let emphasis = Self.parseEmphasis(&scanner, marker: marker, within: open) {
+                if let emphasis = Self.parseEmphasis(&scanner, hasLabelEnd: &hasLabelEnd, marker: marker, within: open) {
                     Self.commit(.emphasis(emphasis), into: &result, runStart: &runStart, runStartIndex: &runStartIndex, before: beforeAttempt, in: scanner)
                     continue
                 }
@@ -116,7 +120,10 @@ enum OrgInlineParser {
     /// having committed any state the caller can observe, since `scanner` is
     /// `inout` on a copy the caller discards on failure — if the link is not
     /// well-formed.
-    private static func parseLink(_ scanner: inout SourceScanner) -> OrgLink? {
+    ///
+    /// As in org, a target has brackets only behind a backslash (see `OrgLinkEscape`), and a
+    /// label ends at the first `]]`, so it may hold single brackets.
+    private static func parseLink(_ scanner: inout SourceScanner, hasLabelEnd: inout Bool) -> OrgLink? {
         let linkStart = scanner.location
         scanner.advance()  // first [
         scanner.advance()  // second [
@@ -124,10 +131,20 @@ enum OrgInlineParser {
         let targetStartIndex = scanner.index
         let targetStart = scanner.location
         // An unescaped `[` aborts the attempt rather than being absorbed into
-        // the target/label — otherwise "[[unterminated then [[real]]" would
+        // the target — otherwise "[[unterminated then [[real]]" would
         // parse as one link with a nonsensical target instead of retrying.
-        scanner.advance(while: { $0 != "]" && $0 != "[" })
-        guard scanner.current == "]" else {
+        while let character = scanner.current, character != "]", character != "[" {
+            var backslashes = 0
+            while scanner.current == "\\" {
+                scanner.advance()
+                backslashes += 1
+            }
+            if backslashes.isMultiple(of: 2) == false || character != "\\" {
+                scanner.advance()
+            }
+        }
+        // As in org, `[[]]` is text.
+        guard scanner.current == "]", targetStartIndex < scanner.index else {
             return nil
         }
         let target = String(scanner.text[targetStartIndex ..< scanner.index])
@@ -144,32 +161,30 @@ enum OrgInlineParser {
             )
         }
 
-        guard scanner.matchCharacter("[") == true else {
+        guard hasLabelEnd == true, scanner.matchCharacter("[") == true else {
             return nil
         }
         let labelStartIndex = scanner.index
         let labelStart = scanner.location
-        // An unescaped `[` aborts the attempt rather than being absorbed into
-        // the target/label — otherwise "[[unterminated then [[real]]" would
-        // parse as one link with a nonsensical target instead of retrying.
-        scanner.advance(while: { $0 != "]" && $0 != "[" })
-        guard scanner.current == "]" else {
+        while scanner.isAtEnd == false, scanner.current != "]" || scanner.peek(1) != "]" {
+            scanner.advance()
+        }
+        guard scanner.isAtEnd == false else {
+            hasLabelEnd = false
             return nil
         }
         let labelText = scanner.text[labelStartIndex ..< scanner.index]
         let labelEnd = scanner.location
         scanner.advance()  // first closing ] of the label
-        guard scanner.matchCharacter("]") == true else {
-            return nil
-        }
+        scanner.advance()  // second closing ]
 
         let labelSpan = SourceSpan(start: labelStart, end: labelEnd)
-        // The raw scan above never crosses an unescaped `[`, so `labelText`
-        // can never trigger the `[[` link dispatch when re-parsed — unlike
-        // Markdown labels, org labels need neither an `allowsLink` flag nor
-        // a depth cap to recurse safely.
+        // The raw scan above ends at the first `]]`, and every link needs one, so
+        // `labelText` can never hold a link — unlike Markdown labels, org labels need
+        // neither an `allowsLink` flag nor a depth cap to recurse safely.
         var labelScanner = SourceScanner(labelText, startingAt: labelStart)
-        let label: [OrgInline] = labelText.isEmpty == true ? [] : Self.parseInlines(&labelScanner, within: [])
+        var labelHasLabelEnd = false
+        let label: [OrgInline] = labelText.isEmpty == true ? [] : Self.parseInlines(&labelScanner, within: [], hasLabelEnd: &labelHasLabelEnd)
         return OrgLink(
             target: target,
             targetSpan: targetSpan,
@@ -183,7 +198,7 @@ enum OrgInlineParser {
     /// `nil` — without the caller observing any state change, since
     /// `scanner` is `inout` on a copy the caller discards on failure — if
     /// the span is not well-formed.
-    private static func parseEmphasis(_ scanner: inout SourceScanner, marker: OrgEmphasisMarker, within open: [OpenDelimiter]) -> OrgEmphasis? {
+    private static func parseEmphasis(_ scanner: inout SourceScanner, hasLabelEnd: inout Bool, marker: OrgEmphasisMarker, within open: [OpenDelimiter]) -> OrgEmphasis? {
         let character = marker.character
         // No "already open" guard is needed here: `parseInlines`'s own
         // closer test runs before dispatch, so this function is never even
@@ -214,7 +229,7 @@ enum OrgInlineParser {
         let contentStartIndex = scanner.index
         var innerOpen = open
         innerOpen.append(OpenDelimiter(character: character, contentStart: contentStartIndex))
-        let children = Self.parseInlines(&scanner, within: innerOpen)
+        let children = Self.parseInlines(&scanner, within: innerOpen, hasLabelEnd: &hasLabelEnd)
 
         guard scanner.current == character else {
             return nil

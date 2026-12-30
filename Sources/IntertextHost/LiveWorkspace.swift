@@ -21,6 +21,8 @@ public struct LiveWorkspace: Sendable {
     /// The roots, most specific directory first.
     public let roots: [WorkspaceRoot]
     var openFiles: [URL: OpenFile] = [:]
+    /// The last ``OpenFile/generation`` given out.
+    var lastGeneration = 0
     /// The disk versions of closed files, as last reported.
     var diskVersions: [URL: DiskVersion] = [:]
     /// Open documents edited since the workspace last indexed them.
@@ -89,13 +91,12 @@ public struct LiveWorkspace: Sendable {
             throw HostError.edit(error)
         }
         self.workspace.update(file: key, tree: tree)
-        var savePoint: SavePoint?
-        if version != nil {
-            savePoint = SavePoint(revision: document.revision, text: snapshot)
+        // The session decides which revision the document starts at.
+        if let revision = self.session.documents[url]?.revision {
+            self.openFiles[url] = OpenFile(
+                key: key, format: tree.reparsed(""), indexedRevision: revision, savePoint: version == nil ? nil : SavePoint(revision: revision, text: snapshot),
+                diskVersion: version, conflict: nil, generation: self.nextGeneration(), journal: RecoveryJournal(document: url, base: text, embeddingBase: version == nil))
         }
-        self.openFiles[url] = OpenFile(
-            key: key, format: tree.reparsed(""), indexedRevision: document.revision, savePoint: savePoint, diskVersion: version, conflict: nil,
-            journal: RecoveryJournal(document: url, base: text, embeddingBase: version == nil))
         self.diskVersions[url] = nil
     }
 
@@ -106,13 +107,14 @@ public struct LiveWorkspace: Sendable {
     ///   - text: The file's text on disk, which must be the journal's base unless the
     ///     journal embeds its own.
     ///   - version: The text's disk version; `nil` when the file has no copy on disk.
-    ///   - journal: The persisted journal.
+    ///   - journal: The persisted journal of this very file.
     /// - Returns: The change that restored the unsaved edits; empty when there were none.
-    /// - Throws: ``HostError/recoveryFailed(_:)`` when `text` isn't the journal's base or the
-    ///   journal doesn't apply, and the errors of ``open(_:text:version:)``; then nothing
+    /// - Throws: ``HostError/recoveryFailed(_:)`` when the journal is another file's, `text` isn't
+    ///   its base, or it doesn't apply, and the errors of ``open(_:text:version:)``; then nothing
     ///   is opened.
     public mutating func open(_ url: URL, text: String, version: DiskVersion?, recovering journal: RecoveryJournal) throws(HostError) -> [DocumentChange] {
-        guard let recovered = journal.recoveredText(from: text) else {
+        // Another file can have the same base, such as an empty one.
+        guard journal.document.standardizedFileURL == url.standardizedFileURL, let recovered = journal.recoveredText(from: text) else {
             throw HostError.recoveryFailed(url.standardizedFileURL)
         }
         try self.open(url, text: text, version: version)
@@ -198,6 +200,11 @@ public struct LiveWorkspace: Sendable {
     }
 
     // MARK: - Internal
+
+    mutating func nextGeneration() -> Int {
+        self.lastGeneration += 1
+        return self.lastGeneration
+    }
 
     /// Replaces the open document's text with `text` as one minimal change.
     mutating func replaceText(of document: SourceDocument, with text: String) -> [DocumentChange] {

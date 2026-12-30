@@ -4,6 +4,29 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.22.0, stale work, carets and links)
+
+- findings f14 to f18, f27, f30, f33 and f34 of the review of 2026-12-29 in internote
+- f14: a document opens past every revision a closed one had, so an edit prepared for an earlier
+  opening of the same file is stale; one number for the whole session is enough and costs nothing
+- f15: a recovery journal opens only the file it belongs to
+- f16: a save request counts once, and only while nothing newer was reported about the file;
+  `didSave` says whether it did. breaking: `SaveRequest` has no public initializer anymore, since a
+  request made elsewhere can't say which state of the file it is for
+- f17: redo brings back normalized carets, so two that became one don't type twice
+- f18: an edit never leaves a caret inside a character; `deletionRange` no longer has to merge
+- f27: file tags are split at white space too, as org does
+- f30: no id is written into a heading or block that then wouldn't have it, or that is taken
+- f33: links are parsed once before they are written. org labels may have single brackets and paths
+  escaped ones, as in org 9.8.7; before, such links weren't read at all. a path org can't write,
+  with two colons in it, becomes an id link in a move
+- f34: no new id marker above php, a swift tools version, docker's directives or a tex format line
+- `[[]]` is no link anymore, as in org
+- new public api for apps that write or compare on their own: `OrgLinkEscape`, `DocumentIndex.ids`
+  and `TextReplacement.difference(from:to:)`; internote needs them for links and merging
+- coverage stays at 100% (262 source files, 3751 regions, 8832 lines)
+- version bump: 0.21.2 to 0.22.0 (MINOR - changed public api and what files mean, before 1.0)
+
 ### 2026-12-30 (v0.21.2, exact bytes and conflicts)
 
 - fixed: an edit that only changes how a character is spelled, such as `é` as one scalar or as two,

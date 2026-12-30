@@ -53,6 +53,24 @@ struct RecoveryTests {
         #expect(try live.open(Self.note, text: Self.base, version: nil, recovering: empty).isEmpty == true)
     }
 
+    /// Two files can start from the same text, such as an empty one.
+    @Test(arguments: ["DEF", ""], [true, false])
+    func aJournalOfAnotherFileIsRefused(base: String, isEmbedded: Bool) throws {
+        let journal = RecoveryJournal(
+            document: LiveFixture.url("other.md"), base: base, embeddingBase: isEmbedded,
+            entries: [RecoveryEntry(revision: SourceRevision(1), replacements: [TextReplacement(range: 0 ..< base.utf8.count, text: "other")])])
+        var live = LiveFixture.live()
+        #expect(throws: HostError.recoveryFailed(Self.note)) {
+            try live.open(Self.note, text: base, version: LiveFixture.v1, recovering: journal)
+        }
+        #expect(live.session.documents.isEmpty == true)
+        #expect(live.workspace.files.isEmpty == true)
+        // The same file under another spelling of its path is the same file.
+        let dotted = URL(fileURLWithPath: "/ws/notes/sub/../other.md")
+        #expect(try live.open(dotted, text: base, version: LiveFixture.v1, recovering: journal).count == 1)
+        #expect(live.session.documents[LiveFixture.url("other.md")]?.text.string == "other")
+    }
+
     @Test
     func newFilesEmbedTheirBase() throws {
         var live = LiveFixture.live()

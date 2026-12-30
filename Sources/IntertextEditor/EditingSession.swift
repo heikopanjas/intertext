@@ -16,6 +16,10 @@ public struct EditingSession: Sendable {
     /// The open views by ID.
     public internal(set) var views: [ViewID: EditorView] = [:]
     public internal(set) var history: EditHistory
+    /// No document opens at an earlier revision than this, which is past every revision a
+    /// closed one had. So work prepared for a document that was closed never fits one that was
+    /// opened at the same URI since.
+    var firstRevision = SourceRevision.initial
     /// The view whose input method is composing, if any.
     var composingView: ViewID?
     var nextViewID = 0
@@ -26,12 +30,15 @@ public struct EditingSession: Sendable {
 
     /// Opens `document`. Throws ``EditError/documentAlreadyOpen(_:)`` when a document with the
     /// same URI is open.
+    ///
+    /// Once a document was closed, others open at a later revision than the one they were made
+    /// with, so read the revision from ``documents``.
     public mutating func open(_ document: SourceDocument) throws(EditError) -> Void {
         let uri = document.identity.uri
         guard self.documents[uri] == nil else {
             throw EditError.documentAlreadyOpen(uri)
         }
-        self.documents[uri] = document
+        self.documents[uri] = document.revision < self.firstRevision ? SourceDocument(identity: document.identity, text: document.text, revision: self.firstRevision) : document
         self.history.add(document: uri)
     }
 
@@ -42,7 +49,9 @@ public struct EditingSession: Sendable {
         for (id, view) in self.views where view.document == document {
             self.closeView(id)
         }
-        self.documents[document] = nil
+        if let closed = self.documents.removeValue(forKey: document) {
+            self.firstRevision = max(self.firstRevision, closed.revision.next)
+        }
         self.history.remove(document: document)
     }
 
@@ -126,8 +135,10 @@ public struct EditingSession: Sendable {
         }
         self.documents = documents
         for step in steps {
-            for (id, view) in self.views where view.document == step.document {
-                self.views[id]?.selections = Self.normalized(view.selections.map { $0.mapped(through: step.change.replacements) })
+            if let text = documents[step.document]?.text {
+                for (id, view) in self.views where view.document == step.document {
+                    self.views[id]?.selections = Self.normalized(view.selections.map { $0.mapped(through: step.change.replacements).snapped(in: text) })
+                }
             }
         }
         return (steps, changes)

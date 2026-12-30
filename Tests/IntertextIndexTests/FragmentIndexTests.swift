@@ -36,6 +36,7 @@ struct FragmentIndexTests {
     @Test
     func fragmentClaimsNameTheirFile() {
         #expect(self.index.files(claimingID: "p1") == [self.notes])
+        #expect(self.index.ids.sorted() == ["c1", "i1", "l1", "org-p", "p1"])
     }
 
     @Test

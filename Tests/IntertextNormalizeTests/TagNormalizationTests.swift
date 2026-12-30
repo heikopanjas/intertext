@@ -21,6 +21,12 @@ struct TagNormalizationTests {
         #expect(document.metadata.fields["filetags"] == ": spaced :")
     }
 
+    /// Emacs splits at white space too, checked with org 9.8.7.
+    @Test(arguments: [("@Trash foo", ["@Trash", "foo"]), (":a:b c:", ["a", "b", "c"]), ("a-b:c", ["a-b", "c"]), (":a:\t:b:", ["a", "b"]), (" ", [])])
+    func fileTagsAreSplitAsInOrg(value: String, tags: [String]) {
+        #expect(self.org("#+FILETAGS: \(value)\n").metadata.tags == tags)
+    }
+
     @Test func documentWithoutFileTagsHasNone() {
         #expect(self.org("#+TITLE: Note\n").metadata.tags.isEmpty == true)
         #expect(self.markdown("---\ntitle: Note\n---\n").metadata.tags.isEmpty == true)

@@ -154,14 +154,14 @@ struct EditCommandTests {
     }
 
     @Test
-    func overlappingDeletionsFromCaretsInsideAClusterMerge() throws {
+    func anEditElsewhereNeverLeavesACaretInsideACharacter() throws {
         var (session, view) = try SessionFixture.session([("a.md", "ex")])
         let other = try session.openView(on: Self.a)
         try session.run([.select([Selection.caret(1), Selection.caret(2)])], in: other)
-        // Replacing "x" with a combining mark leaves the other view's first caret inside the
-        // new cluster, so both carets delete it.
+        // Replacing "x" with a combining mark joins both characters around the first caret,
+        // which goes before them.
         try session.run([.select([Selection(anchor: 1, head: 2)]), .type("\u{301}")], in: view)
-        #expect(session.selections(other) == [Selection.caret(1), Selection.caret(3)])
+        #expect(session.selections(other) == [Selection.caret(0), Selection.caret(3)])
         try session.run([.deleteBackward], in: other)
         #expect(session.text("a.md") == "")
         #expect(session.selections(other) == [Selection.caret(0)])

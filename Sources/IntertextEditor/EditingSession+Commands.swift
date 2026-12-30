@@ -25,10 +25,10 @@ extension EditingSession {
                 return try self.replace(state.selections.map(\.range), with: document.text.lineTerminator, in: view, kind: .single)
             case .deleteBackward:
                 let ranges = state.selections.map { Self.deletionRange(of: $0, in: document.text, forward: false) }
-                return try self.replace(Self.merged(ranges), with: "", in: view, kind: .deletion)
+                return try self.replace(ranges, with: "", in: view, kind: .deletion)
             case .deleteForward:
                 let ranges = state.selections.map { Self.deletionRange(of: $0, in: document.text, forward: true) }
-                return try self.replace(Self.merged(ranges), with: "", in: view, kind: .deletion)
+                return try self.replace(ranges, with: "", in: view, kind: .deletion)
             case .select(let selections):
                 try self.select(selections, in: view, text: document.text)
                 return []
@@ -65,15 +65,19 @@ extension EditingSession {
         // Without a change, the ranges are carets already: nothing moves.
         let inserted = steps.first.map { $0.change.inverse.map(\.range) } ?? ranges
         let affinities = view.selections.map(\.affinity)
+        // The new text can join what follows it, such as a letter typed before a combining mark.
+        let text = try self.resolve(id).1.text
         let carets = inserted.enumerated().map { index, range in
-            return Selection.caret(range.upperBound, affinity: affinities[min(index, affinities.count - 1)])
+            return Selection.caret(Selection.boundary(range.upperBound, in: text, after: true), affinity: affinities[min(index, affinities.count - 1)])
         }
-        self.views[id]?.selections = Self.normalized(carets)
+        // What a redo brings back is what is there now, not carets that already became one.
+        let after = Self.normalized(carets)
+        self.views[id]?.selections = after
         if kind == .composition {
             self.views[id]?.markedRanges = inserted
         }
         if steps.isEmpty == false {
-            self.history.record(steps, kind: kind, view: id, before: view.selections, after: carets)
+            self.history.record(steps, kind: kind, view: id, before: view.selections, after: after)
         }
         return changes
     }
@@ -105,20 +109,6 @@ extension EditingSession {
             }
         }
         return head ..< head
-    }
-
-    /// `ranges` in text order, with overlapping ones merged. Deletion ranges from carets left
-    /// inside a cluster by another view's edit can overlap.
-    static func merged(_ ranges: [Range<Int>]) -> [Range<Int>] {
-        var merged: [Range<Int>] = []
-        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
-            if let last = merged.last, range.lowerBound < last.upperBound {
-                merged[merged.count - 1] = last.lowerBound ..< max(last.upperBound, range.upperBound)
-                continue
-            }
-            merged.append(range)
-        }
-        return merged
     }
 
     /// `selection` after `movement`.

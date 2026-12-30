@@ -49,6 +49,26 @@ public struct Selection: Sendable, Hashable {
         return Selection(anchor: end, head: start, affinity: self.affinity)
     }
 
+    /// This selection with both ends where a caret may stand in `text`: an edit can join the
+    /// characters around an end into one, such as a letter and a combining mark. A caret goes
+    /// to the side its affinity names, and a selection takes the whole characters in.
+    func snapped(in text: TextSnapshot) -> Selection {
+        guard self.isEmpty == false else {
+            return Selection.caret(Self.boundary(self.head, in: text, after: self.affinity == .after), affinity: self.affinity)
+        }
+        let start = Self.boundary(self.range.lowerBound, in: text, after: false)
+        let end = Self.boundary(self.range.upperBound, in: text, after: true)
+        return Selection(anchor: self.anchor < self.head ? start : end, head: self.anchor < self.head ? end : start, affinity: self.affinity)
+    }
+
+    /// `offset`, or the next character boundary after or before it when it is inside a character.
+    static func boundary(_ offset: Int, in text: TextSnapshot, after: Bool) -> Int {
+        guard text.isCharacterBoundary(offset) == false, let boundary = after == true ? text.characterBoundary(after: offset) : text.characterBoundary(before: offset) else {
+            return offset
+        }
+        return boundary
+    }
+
     /// `offset` after `replacements`. `after` decides for offsets strictly inside a replaced
     /// range and for insertions exactly at the offset; an offset at the start of a replaced
     /// range stays at its start, one at its end moves to the end of the new text.

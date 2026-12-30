@@ -33,12 +33,14 @@ extension LiveWorkspace {
             file.savePoint = SavePoint(revision: document.revision, text: document.text)
             file.diskVersion = version
             file.conflict = nil
+            file.generation = self.nextGeneration()
             file.journal = RecoveryJournal(document: url, base: text)
             self.openFiles[url] = file
             return .unchanged
         }
         if self.isDirty(url) == true {
             file.conflict = DiskConflict(text: text, version: version)
+            file.generation = self.nextGeneration()
             self.openFiles[url] = file
             return .conflict
         }
@@ -61,6 +63,7 @@ extension LiveWorkspace {
         file.savePoint = nil
         file.diskVersion = nil
         file.conflict = nil
+        file.generation = self.nextGeneration()
         file.journal = RecoveryJournal(document: url, base: document.text.string, embeddingBase: true)
         self.openFiles[url] = file
         return .removedWhileOpen
@@ -83,6 +86,7 @@ extension LiveWorkspace {
         file.savePoint = SavePoint(revision: nil, text: TextSnapshot(conflict.text))
         file.diskVersion = conflict.version
         file.conflict = nil
+        file.generation = self.nextGeneration()
         file.journal = RecoveryJournal(document: url, base: conflict.text, entries: [RecoveryEntry(revision: document.revision, replacements: [difference])])
         self.openFiles[url] = file
         return []
@@ -94,21 +98,26 @@ extension LiveWorkspace {
         guard let file = self.openFiles[url], let document = self.session.documents[url] else {
             return nil
         }
-        return SaveRequest(document: url, text: document.text, revision: document.revision, expectedVersion: file.diskVersion)
+        return SaveRequest(document: url, text: document.text, revision: document.revision, expectedVersion: file.diskVersion, generation: file.generation)
     }
 
     /// Records that the host wrote `request` to disk as `version`. The document is saved at
-    /// the request's revision; edits made since stay unsaved and journaled. If the document
-    /// was closed meanwhile, report the file with ``fileChanged(at:text:version:)`` instead.
-    public mutating func didSave(_ request: SaveRequest, version: DiskVersion) -> Void {
-        guard var file = self.openFiles[request.document] else {
-            return
+    /// the request's revision; edits made since stay unsaved and journaled.
+    /// - Returns: `false` when the request is out of date, which changes nothing: the file was
+    ///   reported to have changed since, another save finished, or this one did already, or the
+    ///   document was closed, perhaps to be opened again. Report the file as it is now with
+    ///   ``fileChanged(at:text:version:)`` instead.
+    @discardableResult
+    public mutating func didSave(_ request: SaveRequest, version: DiskVersion) -> Bool {
+        guard var file = self.openFiles[request.document], file.generation == request.generation else {
+            return false
         }
         file.savePoint = SavePoint(revision: request.revision, text: request.text)
         file.diskVersion = version
-        file.conflict = nil
+        file.generation = self.nextGeneration()
         file.journal = RecoveryJournal(document: request.document, base: request.text.string, entries: file.journal.entries.filter { $0.revision > request.revision })
         self.openFiles[request.document] = file
+        return true
     }
 
     /// Shows `text` from disk at `version` in the open document, saved and unjournaled.
@@ -122,6 +131,7 @@ extension LiveWorkspace {
             file.savePoint = SavePoint(revision: document.revision, text: document.text)
             file.diskVersion = version
             file.conflict = nil
+            file.generation = self.nextGeneration()
             file.journal = RecoveryJournal(document: url, base: text)
             self.openFiles[url] = file
         }

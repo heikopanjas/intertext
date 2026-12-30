@@ -88,6 +88,35 @@ struct WorkspaceCodeTests {
         #expect(workspace.createLink(to: .element(Self.notes, span: textSpan), in: Self.reader, at: .start, label: "", kind: .link) == nil)
     }
 
+    /// A marker above these would be shown to the reader of the page, or hide what has to come first.
+    @Test(arguments: [
+        ("app.php", "<?php\necho 1;\n", false), ("page.php", "<h1>x</h1>\n<?php echo 1; ?>\n", false),
+        ("Package.swift", "// swift-tools-version: 6.0\nimport PackageDescription\n", false),
+        ("Package.swift", "//swift-tools-version:5.9\n", false), ("a.swift", "import Foundation\n", true), ("empty.swift", "", true),
+        ("Dockerfile", "# syntax=docker/dockerfile:1\nFROM x\n", false),
+        ("Dockerfile", "FROM x\n", true), ("a.tex", "%&latex\n", false), ("run.sh", "#!/bin/sh\necho\n", true), ("a.py", "#!/usr/bin/env python\n# -*- coding: utf-8 -*-\nx = 1\n", true)
+    ])
+    func markersOnlyGoWhereTheyAreSafe(path: String, source: String, isSafe: Bool) throws {
+        let file = Self.key(path)
+        let workspace = try self.workspace([file: source, Self.reader: "---\nid: r\n---\n"])
+        let creation = workspace.createLink(to: .document(file), in: Self.reader, at: .start, label: "x", kind: .link)
+        #expect((creation != nil) == isSafe)
+        guard let creation = creation, let edit = creation.edits.first else {
+            return
+        }
+        let marked = try #require(edit.edit.applied(to: source))
+        #expect(marked.hasPrefix("#!") == source.hasPrefix("#!"))
+        #expect(try self.workspace([file: marked]).files[file]?.document.id == creation.id)
+    }
+
+    /// One that is there already still counts.
+    @Test
+    func aMarkerSomeoneWroteIsRead() throws {
+        let file = Self.key("app.php")
+        let workspace = try self.workspace([file: "// intertext-id: php\n<?php\n", Self.reader: "---\nid: r\n---\n"])
+        #expect(workspace.createLink(to: .document(file), in: Self.reader, at: .start, label: "x", kind: .link)?.id == "php")
+    }
+
     @Test
     func linksArentInsertedIntoTextOrCode() throws {
         let workspace = try self.workspace()

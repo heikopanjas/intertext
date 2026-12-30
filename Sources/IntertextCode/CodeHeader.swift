@@ -50,6 +50,17 @@ public struct CodeHeader: Sendable, Equatable {
         }
     }
 
+    /// The edit that adds a marker line for `id` to a file of `language`, or `nil` when there is
+    /// no safe place: the language has no comments, its files don't start with code, or
+    /// `source` starts with a line that has to stay the first one.
+    public static func markerInsertion(id: String, into source: String, language: CodeLanguage) -> SourceEdit? {
+        let first = SourceLine.split(source, limit: 1).first?.text.filter { $0.isWhitespace == false }.lowercased() ?? ""
+        guard let comment = language.comment, language.allowsNewMarkers == true, language.firstLinePrefixes.contains(where: first.hasPrefix) == false else {
+            return nil
+        }
+        return CodeHeader(source: source, comment: comment).markerInsertion(id: id)
+    }
+
     /// The edit that adds a marker line for `id` at ``insertionPoint``. A file that ends
     /// without a line terminator still does after the edit.
     public func markerInsertion(id: String) -> SourceEdit {

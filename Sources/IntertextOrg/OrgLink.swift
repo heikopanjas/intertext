@@ -2,7 +2,8 @@ import IntertextCore
 
 /// An org link: `[[target]]` or `[[target][label]]`.
 public struct OrgLink: Sendable, Equatable {
-    /// Verbatim target between `[[` and the following `]`.
+    /// Verbatim target between `[[` and the following `]`, with the backslashes that escape
+    /// brackets.
     public var target: String
     public var targetSpan: SourceSpan
     /// Description content. Empty for the `[[target]]` form.
