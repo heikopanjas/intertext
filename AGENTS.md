@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-30 (v0.23.0)
+**Last updated:** 2026-12-30 (v0.23.1)
 
 <!-- {preamble} -->
 
@@ -334,7 +334,7 @@ testing, and concurrency skills) live in `.claude/skills/`.
   `IntertextWorkspace`, and `IntertextPresentation` also depend on `IntertextCode`; `IntertextHost`
   depends on `IntertextWorkspace`, `IntertextEditor`, `IntertextText`, `IntertextIndex`, and `IntertextCode`; `IntertextPresentation`
   depends on `IntertextCore`, `IntertextText`, `IntertextStyle`, both parsers, and `IntertextNormalize`. The `IntertextTextBenchmark` executable lives in
-  `Benchmarks/`, outside the library product and the coverage gate, and is linted with
+  `Benchmarks/`, measures org and Markdown with the same content (`Sample.all`; a new format belongs there too), lies outside the library product and the coverage gate, and is linted with
   `Sources` and `Tests`
 - **Source storage** (implemented in v0.10.0, see Milestone 2 in
   `Docs/intertext_software_design.md`): `TextSnapshot` is a persistent AVL tree of `TextNode`s

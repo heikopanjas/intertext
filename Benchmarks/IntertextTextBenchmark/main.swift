@@ -1,16 +1,14 @@
 import Foundation
 import IntertextCore
-import IntertextMarkdown
-import IntertextNormalize
 import IntertextPresentation
 import IntertextStyle
 import IntertextText
 
-// Times IntertextText storage operations on generated fixtures. Build in release:
+// Times text storage, analysis, and incremental updates on generated fixtures. Build in release:
 //
 //     swift run -c release IntertextTextBenchmark
 //
-// Each cell is the median and 95th percentile latency in microseconds of one operation.
+// Each cell is the median and the 95th percentile, of the storage operations in microseconds.
 
 let fixtures = [
     Fixture(name: "100 KiB", bytes: 100 * 1024, lineBreaks: true),
@@ -81,105 +79,82 @@ for fixture in fixtures {
     precondition(snapshot.string == fixture.text && sink != 0 && history.count == 2 * repetitions, "benchmark edits went wrong")
 }
 
-// Full analysis (parse, normalize, style, flatten) of structured Markdown, in milliseconds.
-let section = """
-    ## Section heading
-
-    A paragraph with *emphasis*, **strong text**, `code`, and a [link](other.md#anchor) that
-    runs over two lines.
-
-    - first item
-    - second item with **bold**
-      1. nested
-
-    ```swift
-    let value = 42
-    ```
-
-
-    """
+// Full analysis of structured documents and its stages, in milliseconds: parse, normalize,
+// style, and flatten.
 let analyzer = DocumentAnalyzer(theme: Theme(rules: [StyleRule(selector: .strong, textStyle: TextStyleOverrides(fontWeight: .bold))]))
 print("")
-print("| markdown | analysis (ms) |")
-print("|---|---|")
-for size in [100 * 1024, 1024 * 1024] {
-    let text = String(repeating: section, count: size / section.utf8.count + 1)
-    let document = SourceDocument(
-        identity: SourceIdentity(uri: URL(fileURLWithPath: "/bench.md"), format: .markdown, language: nil), text: TextSnapshot(text))
-    var blocks = 0
-    let analysis = Timing(count: 10) { _ in
-        blocks &+= analyzer.analyze(document).blocks.count
+print("| document | size | analysis (ms) | parse | normalize | style | flatten |")
+print("|---|---|---|---|---|---|---|")
+for sample in Sample.all {
+    for size in [10 * 1024, 100 * 1024, 1024 * 1024] {
+        let text = sample.text(size: size)
+        let document = sample.document(text)
+        let normalized = sample.normalizer(text)
+        let result = normalized()
+        var count = 0
+        let analysis = Timing(count: 10) { _ in
+            count &+= analyzer.analyze(document).blocks.count
+        }
+        let parse = Timing(count: 10) { _ in
+            count &+= sample.parse(text)
+        }
+        let normalize = Timing(count: 10) { _ in
+            count &+= normalized().document.blocks.count
+        }
+        let style = Timing(count: 10) { _ in
+            count &+= analyzer.theme.resolve(result.document).blocks.count
+        }
+        let flatten = Timing(count: 10) { _ in
+            let snapshot = PresentationSnapshot(
+                document: document.identity.uri, revision: .initial, content: result.document, origins: result.origins, diagnostics: [], theme: analyzer.theme,
+                transclusions: { _ in return [] })
+            count &+= snapshot.blocks.count
+        }
+        let cells = [analysis, parse, normalize, style, flatten].map { String(format: "%.1f / %.1f", $0.median / 1000, $0.p95 / 1000) }
+        print("| \(sample.name) | \(size / 1024) KiB | \(cells.joined(separator: " | ")) |")
+        precondition(count > 0, "analysis produced nothing")
     }
-    print("| \(size / 1024) KiB | \(String(format: "%.1f / %.1f", analysis.median / 1000, analysis.p95 / 1000)) |")
-    precondition(blocks > 0, "analysis produced nothing")
-}
-
-// The stages of one full analysis, in milliseconds: parse, normalize, style, and flatten.
-print("")
-print("| markdown | parse | normalize | style | flatten |")
-print("|---|---|---|---|---|")
-for size in [100 * 1024, 1024 * 1024] {
-    let text = String(repeating: section, count: size / section.utf8.count + 1)
-    let tree = MarkdownParser().syntaxTree(text)
-    let result = Normalizer().normalize(markdown: tree)
-    var count = 0
-    let parse = Timing(count: 10) { _ in
-        count &+= MarkdownParser().syntaxTree(text).nodes.count
-    }
-    let normalize = Timing(count: 10) { _ in
-        count &+= Normalizer().normalize(markdown: tree).document.blocks.count
-    }
-    let style = Timing(count: 10) { _ in
-        count &+= analyzer.theme.resolve(result.document).blocks.count
-    }
-    let flatten = Timing(count: 10) { _ in
-        let snapshot = PresentationSnapshot(
-            document: URL(fileURLWithPath: "/bench.md"), revision: .initial, content: result.document, origins: result.origins, diagnostics: [],
-            theme: analyzer.theme, transclusions: { _ in return [] })
-        count &+= snapshot.blocks.count
-    }
-    let cells = [parse, normalize, style, flatten].map { String(format: "%.1f / %.1f", $0.median / 1000, $0.p95 / 1000) }
-    print("| \(size / 1024) KiB | \(cells.joined(separator: " | ")) |")
-    precondition(count > 0, "stages produced nothing")
 }
 
 // A localized edit through to an updated presentation, in milliseconds: one character typed
 // into a paragraph in the middle of the document, then the incremental update and the
 // tracker's report. Typing alternates with deleting, so the document stays the same size.
 print("")
-print("| markdown | edit to presentation (ms) | source to position (µs) | position to source (µs) |")
-print("|---|---|---|---|")
-for size in [100 * 1024, 1024 * 1024] {
-    let text = String(repeating: section, count: size / section.utf8.count + 1)
-    var document = SourceDocument(
-        identity: SourceIdentity(uri: URL(fileURLWithPath: "/bench.md"), format: .markdown, language: nil), text: TextSnapshot(text))
-    var snapshot = analyzer.analyze(document)
-    var tracker = PresentationTracker(document: document.identity.uri)
-    _ = tracker.offer(snapshot)
-    let paragraph = text.utf8.count / 2 / section.utf8.count * section.utf8.count + section.utf8.count / 3
-    var updated = 0
-    let edit = Timing(count: 400) { index in
-        let replacement =
-            index % 2 == 0 ? TextReplacement(range: paragraph ..< paragraph, text: "x") : TextReplacement(range: paragraph ..< paragraph + 1, text: "")
-        if let change = try? document.replace([replacement]) {
-            snapshot = analyzer.update(snapshot, to: document, through: [change.replacements])
-            if let update = tracker.offer(snapshot) {
-                updated &+= update.insertedBlocks.count
+print("| document | size | edit to presentation (ms) | source to position (µs) | position to source (µs) |")
+print("|---|---|---|---|---|")
+for sample in Sample.all {
+    for size in [10 * 1024, 100 * 1024, 1024 * 1024] {
+        let text = sample.text(size: size)
+        var document = sample.document(text)
+        var snapshot = analyzer.analyze(document)
+        var tracker = PresentationTracker(document: document.identity.uri)
+        _ = tracker.offer(snapshot)
+        let place = sample.middle(of: text)
+        var updated = 0
+        let edit = Timing(count: 400) { index in
+            let replacement = index % 2 == 0 ? TextReplacement(range: place ..< place, text: "x") : TextReplacement(range: place ..< place + 1, text: "")
+            if let change = try? document.replace([replacement]) {
+                snapshot = analyzer.update(snapshot, to: document, through: [change.replacements])
+                if let update = tracker.offer(snapshot) {
+                    updated &+= update.insertedBlocks.count
+                }
             }
         }
+        // Mapping between source offsets and presentation positions in the updated snapshot.
+        var generator = SplitMix64(seed: 11)
+        let offsets = (0 ..< repetitions).map { _ in return Int(generator.next() % UInt64(document.text.utf8Count)) }
+        var mapped = 0
+        let toPosition = Timing(count: repetitions) { index in
+            mapped &+= snapshot.position(forSource: offsets[index])?.block ?? 0
+        }
+        let positions = offsets.compactMap { snapshot.position(forSource: $0) }
+        let toSource = Timing(count: positions.count) { index in
+            mapped &+= snapshot.sourceOffset(at: positions[index]) ?? 0
+        }
+        print(
+            "| \(sample.name) | \(size / 1024) KiB | \(String(format: "%.2f / %.2f", edit.median / 1000, edit.p95 / 1000)) | \(toPosition.description) | \(toSource.description) |"
+        )
+        // One block for each character: more would mean that the update fell back to analyzing everything.
+        precondition(updated == 400 && mapped > 0 && snapshot.revision.value == 400, "incremental updates went wrong")
     }
-    // Mapping between source offsets and presentation positions in the updated snapshot.
-    var generator = SplitMix64(seed: 11)
-    let offsets = (0 ..< repetitions).map { _ in return Int(generator.next() % UInt64(document.text.utf8Count)) }
-    var mapped = 0
-    let toPosition = Timing(count: repetitions) { index in
-        mapped &+= snapshot.position(forSource: offsets[index])?.block ?? 0
-    }
-    let positions = offsets.compactMap { snapshot.position(forSource: $0) }
-    let toSource = Timing(count: positions.count) { index in
-        mapped &+= snapshot.sourceOffset(at: positions[index]) ?? 0
-    }
-    print(
-        "| \(size / 1024) KiB | \(String(format: "%.2f / %.2f", edit.median / 1000, edit.p95 / 1000)) | \(toPosition.description) | \(toSource.description) |")
-    precondition(updated > 0 && mapped > 0 && snapshot.revision.value == 400, "incremental updates went wrong")
 }

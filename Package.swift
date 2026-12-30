@@ -79,7 +79,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "IntertextTextBenchmark",
-            dependencies: ["IntertextText", "IntertextCore", "IntertextStyle", "IntertextPresentation", "IntertextMarkdown", "IntertextNormalize"],
+            dependencies: ["IntertextText", "IntertextCore", "IntertextStyle", "IntertextPresentation", "IntertextOrg", "IntertextMarkdown", "IntertextNormalize"],
             path: "Benchmarks/IntertextTextBenchmark"
         ),
         .testTarget(

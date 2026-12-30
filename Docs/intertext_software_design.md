@@ -1347,6 +1347,8 @@ Status: done in v0.15.0 (Phase K), decided with the maintainer on 2026-12-03 aft
 
 Measured on an Apple M3 Max (36 GB, macOS 15.8, Swift 6.4.2, release build) with `swift run -c release IntertextTextBenchmark`: one character typed into a paragraph in the middle of the 1 MiB fixture, through to an updated presentation and the tracker's report, takes 1.12 ms median and 1.27 ms at the 95th percentile, against the 16 ms target. Mapping a source offset to a presentation position takes about 2 µs, the reverse about 1 µs. Segmented full analysis costs about 8% more than one whole-document pass (352 ms for 1 MiB) and stays the background baseline.
 
+Measured again for v0.23.1 on the same machine, with org beside Markdown: the same content takes 314 ms for 1 MiB in org and 353 ms in Markdown, and a document of typical notes, with drawers, tags, checkboxes, and tables, 262 ms. Of 10 KiB such notes take 2.4 ms. A typed character reaches the presentation in 0.09 ms at 10 KiB, and at 1 MiB in 1.35 ms (org), 1.55 ms (Markdown), and 0.81 ms (notes), all medians. The benchmark fails when an update in org falls back to a full analysis.
+
 The editing engine is ready when its source/session APIs preserve edits and history, map positions between source and presentation correctly, pass replay and property tests, and pass macOS validation. The reference and LSP milestones enrich that foundation without becoming prerequisites for basic editing.
 
 ## Known Open Issues

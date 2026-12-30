@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.23.1, org in the benchmark)
+
+- `IntertextTextBenchmark` measures org beside markdown: the same content in both, and a document
+  like the notes of internote, which only has org. until now nobody knew how fast org is
+- org is 10 to 25% faster than markdown in every stage; no change was needed
+- 10 kib are measured too, since most notes are about that small
+- the benchmark fails when an update replaces more than the one block that was typed in
+- version bump: 0.23.0 to 0.23.1 (PATCH - benchmark only)
+
 ### 2026-12-30 (v0.23.0, checked updates and excerpts)
 
 - findings f21 to f24, f36 and f52 of the review of 2026-12-29 in internote
